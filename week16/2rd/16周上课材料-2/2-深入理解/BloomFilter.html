@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>布隆过滤器：确定性与概率的实验室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .bit-box { transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .bit-active { background-color: #2563eb; color: white; transform: scale(1.1); box-shadow: 0 0 10px rgba(37, 99, 235, 0.5); }
+        .bit-inactive { background-color: #f1f5f9; color: #94a3b8; }
+        .hash-path { stroke-dasharray: 5; animation: dash 1s linear infinite; }
+        @keyframes dash { to { stroke-dashoffset: -10; } }
+    </style>
+</head>
+<body class="bg-slate-50 p-6 min-h-screen">
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-black text-slate-800 mb-2">布隆过滤器实验室</h1>
+            <p class="text-slate-500 italic">“Conceived by Burton Howard Bloom in 1970”</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- 左侧：实验室操作台 -->
+            <div class="lg:col-span-4 space-y-6">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full"></span> 交互输入
+                    </h3>
+                    <input type="text" id="userInput" placeholder="输入 Key (如: apple)" class="w-full px-4 py-3 rounded-xl border-2 border-slate-100 focus:border-blue-500 outline-none mb-4 transition">
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="addToBloom()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-blue-200">插入 (Insert)</button>
+                        <button onclick="queryBloom()" class="bg-slate-800 hover:bg-black text-white font-bold py-3 rounded-xl transition shadow-lg shadow-slate-200">查询 (Query)</button>
+                    </div>
+                </div>
+
+                <div class="bg-blue-900 p-6 rounded-3xl text-white shadow-xl">
+                    <h3 class="text-xs font-bold text-blue-300 uppercase tracking-widest mb-2">实时逻辑诊断</h3>
+                    <div id="logicResult" class="text-lg font-bold min-h-[60px] flex items-center">等待操作...</div>
+                </div>
+
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 text-xs text-slate-500 leading-relaxed">
+                    <p class="font-bold text-slate-800 mb-2">💡 专家提示：</p>
+                    <p>我们使用了 3 个不同的哈希函数。观察同一个 Key 如何同时“点亮” 3 个不同的格子。</p>
+                </div>
+            </div>
+
+            <!-- 右侧：位图可视化 -->
+            <div class="lg:col-span-8 bg-white p-8 rounded-3xl shadow-xl border border-slate-100 relative">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="font-black text-slate-800 uppercase tracking-tight">Bit Array (Size: 32)</h2>
+                    <button onclick="resetLab()" class="text-xs text-red-500 font-bold hover:underline">清空实验室</button>
+                </div>
+
+                <!-- 位阵列网格 -->
+                <div id="bitGrid" class="grid grid-cols-8 gap-3">
+                    <!-- JS 生成 32 个位格 -->
+                </div>
+
+                <!-- 哈希链路示意图 (简易示意) -->
+                <div id="hashVisual" class="mt-10 pt-6 border-t border-slate-50">
+                    <p class="text-[10px] font-bold text-slate-400 mb-4 uppercase">Hash Mapping Paths</p>
+                    <div id="hashTags" class="flex gap-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部核心知识卡片 -->
+        <div class="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h4 class="font-bold text-blue-600 mb-1">概率型结构</h4>
+                <p class="text-[11px] text-slate-500">不存原始值，只标记映射位。极其节省内存 [web:41]。</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h4 class="font-bold text-blue-600 mb-1">多重哈希</h4>
+                <p class="text-[11px] text-slate-500">点亮多个位以降低冲突概率，这是核心精妙所在 [web:81]。</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
+                <h4 class="font-bold text-emerald-600 mb-1">确定性：不在</h4>
+                <p class="text-[11px] text-slate-500">只要有一位为 0，Key 绝对不存在。误判率为 0 [web:40]。</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm border-l-4 border-l-orange-500">
+                <h4 class="font-bold text-orange-600 mb-1">概率性：可能在</h4>
+                <p class="text-[11px] text-slate-500">全为 1 可能是冲突造成的。存在假阳性可能 [web:84]。</p>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const M = 32;
+    let bitArray = new Array(M).fill(0);
+    const addedKeys = new Set();
+
+    // 1. 初始化网格
+    function initGrid() {
+        const grid = document.getElementById('bitGrid');
+        grid.innerHTML = bitArray.map((bit, i) => `
+            <div id="bit-${i}" class="bit-box bit-inactive h-12 flex items-center justify-center rounded-xl font-mono text-xs font-bold border-2 border-transparent">
+                ${bit}
+                <div class="absolute -top-2 -right-1 text-[8px] opacity-20">#${i}</div>
+            </div>
+        `).join('');
+    }
+
+    // 2. 模拟 3 个哈希函数
+    function getHashes(str) {
+        let h1 = 0, h2 = 0, h3 = 0;
+        for (let i = 0; i < str.length; i++) {
+            h1 = (h1 * 31 + str.charCodeAt(i)) % M;
+            h2 = (h2 * 37 + str.charCodeAt(i)) % M;
+            h3 = (h3 * 41 + (str.charCodeAt(i) ^ i)) % M;
+        }
+        return [h1, h2, h3];
+    }
+
+    // 3. 插入逻辑
+    function addToBloom() {
+        const val = document.getElementById('userInput').value.trim();
+        if (!val) return;
+        
+        const indices = getHashes(val);
+        addedKeys.add(val);
+        
+        indices.forEach(idx => {
+            bitArray[idx] = 1;
+            const el = document.getElementById(`bit-${idx}`);
+            el.classList.remove('bit-inactive');
+            el.classList.add('bit-active');
+            el.innerText = '1';
+        });
+
+        document.getElementById('logicResult').innerHTML = `<span class="text-blue-300">✅ 已插入 "${val}"</span><br><span class="text-[10px] font-normal opacity-70">点亮位: ${indices.join(', ')}</span>`;
+        showPath(indices, '#3b82f6');
+    }
+
+    // 4. 查询逻辑
+    function queryBloom() {
+        const val = document.getElementById('userInput').value.trim();
+        if (!val) return;
+
+        const indices = getHashes(val);
+        const results = indices.map(idx => bitArray[idx]);
+        const isPossiblyIn = results.every(r => r === 1);
+
+        const logicDisplay = document.getElementById('logicResult');
+        
+        if (!isPossiblyIn) {
+            // 确定性判定
+            logicDisplay.innerHTML = `<span class="text-emerald-400">❌ 绝对不存在 (Definitely Not)</span><br><span class="text-[10px] font-normal opacity-70">存在 0 位，逻辑严密</span>`;
+        } else {
+            // 概率性判定
+            if (addedKeys.has(val)) {
+                logicDisplay.innerHTML = `<span class="text-orange-300">🔍 可能存在 (Maybe In)</span><br><span class="text-[10px] font-normal opacity-70">判定正确：该 Key 确实存过</span>`;
+            } else {
+                logicDisplay.innerHTML = `<span class="text-red-400">⚠️ 假阳性！(False Positive)</span><br><span class="text-[10px] font-normal opacity-70">哈希冲突：它没存过，但位全被占了</span>`;
+            }
+        }
+        showPath(indices, isPossiblyIn ? '#fbbf24' : '#ef4444');
+    }
+
+    function showPath(indices, color) {
+        const tags = document.getElementById('hashTags');
+        tags.innerHTML = indices.map((idx, i) => `
+            <div class="px-2 py-1 rounded-full text-[9px] font-bold text-white" style="background:${color}">
+                Hash_${i+1} → #${idx}
+            </div>
+        `).join('');
+    }
+
+    function resetLab() {
+        bitArray.fill(0);
+        addedKeys.clear();
+        initGrid();
+        document.getElementById('logicResult').innerText = '实验室已重置';
+        document.getElementById('hashTags').innerHTML = '';
+    }
+
+    initGrid();
+</script>
+</body>
+</html>

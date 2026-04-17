@@ -1,0 +1,947 @@
+:root{
+  --bg:#05060a;
+  --panel:rgba(10,12,18,.62);
+  --panel2:rgba(10,12,18,.78);
+  --border:rgba(255,255,255,.10);
+  --text:#e8eef6;
+  --muted:rgba(232,238,246,.65);
+
+  --primary:#2ad4c5;
+  --danger:#ff5a6a;
+  --warn:#ffd166;
+
+  --shadow: 0 12px 38px rgba(0,0,0,.45);
+  --radius:16px;
+}
+
+*{ box-sizing:border-box; }
+html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial; }
+
+.topbar{
+  position:sticky; top:0; z-index:20;
+  display:flex; gap:16px; align-items:flex-start;
+  padding:14px 16px;
+  background:linear-gradient(180deg, rgba(10,12,18,.92), rgba(10,12,18,.68));
+  border-bottom:1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+
+.brand{ min-width:260px; }
+.brandTitle{ font-weight:800; letter-spacing:.3px; }
+.brandSub{ margin-top:2px; font-size:12px; color:var(--muted); }
+
+.kpiRow{
+  display:flex; gap:10px; flex-wrap:wrap;
+  width:100%;
+}
+.kpiCard{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:10px 12px;
+  min-width:120px;
+  box-shadow: var(--shadow);
+}
+.kpiZone{ min-width:210px; }
+.kpiLabel{ font-size:12px; color:var(--muted); }
+.kpiValue{ font-size:20px; font-weight:800; margin-top:4px; }
+.kpiValue.small{ font-size:14px; font-weight:700; }
+
+.layout{
+  display:grid;
+  grid-template-columns: 320px 1fr 360px; 
+  gap:14px;
+  padding:14px;
+  height:calc(100% - 86px);
+}
+
+
+.sidebar, .rightbar{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-height:0;
+}
+.mapArea{
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.panel{
+  background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.18)), var(--panel);
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:12px;
+  box-shadow: var(--shadow);
+}
+.panel.grow{ flex:1; min-height:0; }
+.panelTitle{
+  font-weight:900;
+  letter-spacing:.3px;
+}
+.panelTitle.small{ font-size:12px; color:var(--muted); margin-top:2px; }
+
+.row{ display:flex; gap:8px; align-items:center; margin-top:8px; }
+.row.between{ justify-content:space-between; }
+.hr{ height:1px; background:var(--border); margin:10px 0; }
+
+.label{ font-size:12px; color:var(--muted); min-width:40px; }
+
+.input, .select{
+  width:100%;
+  background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.12);
+  color:var(--text);
+  border-radius:12px;
+  padding:10px 10px;
+  outline:none;
+}
+.select{ padding:10px; }
+.input::placeholder{ color:rgba(232,238,246,.38); }
+
+.btn{
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(0,0,0,.28);
+  color:var(--text);
+  border-radius:12px;
+  padding:10px 12px;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.btn:hover{ border-color:rgba(255,255,255,.26); }
+.btn.primary{ border-color:rgba(42,212,197,.5); background:rgba(42,212,197,.12); }
+.btn.danger{ border-color:rgba(255,90,106,.55); background:rgba(255,90,106,.10); }
+.btn.tiny{ padding:6px 10px; border-radius:10px; font-size:12px; }
+
+.hint{ font-size:12px; color:var(--muted); margin-top:2px; }
+.muted{ color:var(--muted); }
+
+.hidden{ display:none; }
+
+.mapHeader{
+  display:flex; align-items:flex-end; justify-content:space-between;
+}
+.mapTitle{ font-weight:900; }
+.mapHint{ color:var(--muted); font-size:12px; }
+
+.mapCanvasWrap{
+  flex:1;
+  min-height:0;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.18)),
+    rgba(0,0,0,.25);
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:22px;
+  overflow:hidden;
+  position:relative;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04),
+              0 20px 60px rgba(0,0,0,.55);
+}
+
+
+#garageCanvas{
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+.mapFooter{ display:flex; gap:8px; flex-wrap:wrap; }
+.tag{
+  font-size:12px;
+  color:rgba(232,238,246,.72);
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(0,0,0,.20);
+  padding:6px 10px;
+  border-radius:999px;
+}
+
+/* 搜索下拉 */
+.searchWrap{ position:relative; }
+.dropdown{
+  position:absolute;
+  top:44px; left:0; right:0;
+  background:rgba(10,12,18,.92);
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:14px;
+  box-shadow: var(--shadow);
+  overflow:hidden;
+  display:none;
+  z-index:50;
+}
+.searchItem{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:10px;
+  padding:10px 12px;
+  cursor:pointer;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.searchItem:hover{ background:rgba(255,255,255,.05); }
+.searchTitle{ font-weight:800; }
+.searchSub{ font-size:12px; color:var(--muted); margin-top:2px; }
+.searchTag{
+  font-size:12px;
+  padding:4px 8px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.12);
+  color:rgba(232,238,246,.8);
+}
+
+/* 右侧详情/事件 */
+.detailBox{
+  margin-top:10px;
+  padding:10px;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:14px;
+  background:rgba(0,0,0,.18);
+  line-height:1.5;
+}
+
+.eventList{
+  margin-top:10px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  overflow:auto;
+  max-height:220px;
+  padding-right:6px;
+}
+
+.eventItem{
+  border-left:4px solid rgba(42,212,197,.55);
+  border-radius:14px;
+  padding:10px 12px;
+  background:rgba(0,0,0,.22);
+}
+
+.eventTop{
+  display:flex; justify-content:space-between; align-items:center;
+}
+.eventType{
+  font-weight:900;
+  letter-spacing:.3px;
+}
+
+.eventTime{ font-size:12px; color:var(--muted); }
+.eventBody{ margin-top:6px; font-size:12px; color:rgba(232,238,246,.86); }
+
+.pre{
+  margin-top:10px;
+  padding:10px;
+  background:rgba(0,0,0,.18);
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:14px;
+  white-space:pre-wrap;
+  max-height:240px;
+  overflow:auto;
+}
+.pre.small{ font-size:12px; }
+
+/* 管理员开关 */
+.switch{
+  position:relative; display:inline-block;
+  width:44px; height:24px;
+}
+.switch input{ display:none; }
+.slider{
+  position:absolute; cursor:pointer;
+  top:0; left:0; right:0; bottom:0;
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.12);
+  transition:.2s;
+  border-radius:999px;
+}
+.slider:before{
+  position:absolute; content:"";
+  height:18px; width:18px;
+  left:3px; top:2px;
+  background:rgba(232,238,246,.92);
+  transition:.2s;
+  border-radius:999px;
+}
+.switch input:checked + .slider{
+  background:rgba(42,212,197,.28);
+  border-color:rgba(42,212,197,.45);
+}
+.switch input:checked + .slider:before{
+  transform:translateX(18px);
+}
+
+/* 小屏兼容 */
+@media (max-width: 1200px){
+  .layout{ grid-template-columns: 340px 1fr; }
+  .rightbar{ display:none; }
+}
+
+
+.sidePanel{
+  transition: width .25s ease, opacity .2s ease;
+  position:relative;
+}
+
+.sidePanel.collapsed{
+  width:42px !important;
+  opacity:.85;
+  overflow:hidden;
+}
+
+.sidePanelHeader{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:8px;
+}
+
+.sidePanel.collapsed .sidePanelHeader span,
+.sidePanel.collapsed .eventItem,
+.sidePanel.collapsed .eventList,
+.sidePanel.collapsed .panelBody{
+  display:none;
+}
+
+.sidePanel.collapsed::after{
+  content:"事件";
+  position:absolute;
+  right:8px;
+  top:50%;
+  transform:rotate(-90deg) translateY(-50%);
+  transform-origin:right center;
+  color:rgba(255,255,255,.55);
+  font-weight:700;
+  letter-spacing:.2em;
+}
+
+/* ===== 右侧可折叠事件栏 ===== */
+.rightbar{
+  width:360px;
+  transition: width .25s ease, opacity .2s ease;
+  position:relative;
+}
+
+.rightbar.collapsed{
+  width:36px;
+  opacity:.9;
+  overflow:hidden;
+}
+
+.rightbarToggle{
+  position:absolute;
+  left:-18px;
+  top:50%;
+  transform:translateY(-50%);
+  width:18px;
+  height:48px;
+  background:#1b2330;
+  color:#cfd8e3;
+  border-radius:6px 0 0 6px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  font-weight:700;
+  box-shadow:-2px 0 6px rgba(0,0,0,.25);
+}
+
+.rightbar.collapsed .panel,
+.rightbar.collapsed .panelTitle,
+.rightbar.collapsed .eventList,
+.rightbar.collapsed .pre{
+  display:none;
+}
+
+.rightbar.collapsed::after{
+  content:"EVENTS";
+  position:absolute;
+  top:50%;
+  right:6px;
+  transform:rotate(-90deg) translateY(-50%);
+  transform-origin:right center;
+  color:rgba(255,255,255,.45);
+  font-weight:700;
+  letter-spacing:.2em;
+}
+
+
+/* ===== Layout（假设你有三列：left / main / right）===== */
+.appLayout{
+  display: grid;
+  grid-template-columns: 340px 1fr 380px;
+  gap: 14px;
+  height: calc(100vh - 16px);
+  padding: 8px;
+}
+
+/* 右侧隐藏状态：第三列变 0 */
+body.right-collapsed .appLayout{
+  grid-template-columns: 340px 1fr 0px;
+}
+
+/* 右侧面板本身隐藏（但保留结构，避免布局抖动） */
+body.right-collapsed #rightPanel{
+  width: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 浮动按钮 */
+.fab{
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 999px;
+  background: rgba(18,22,30,0.92);
+  border: 1px solid rgba(255,255,255,0.14);
+  color: #e8eef6;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.35);
+  cursor: pointer;
+  z-index: 9999;
+}
+.hidden{ display: none !important; }
+
+
+#leftPanel, #rightPanel{
+  position: relative;
+  z-index: 10;
+}
+#garageCanvas{
+  position: relative;
+  z-index: 1;
+}
+
+
+/* ===== 右侧面板可隐藏布局 ===== */
+.appShell {
+  display: grid;
+  grid-template-columns: 320px 1fr 360px;
+  gap: 12px;
+  height: 100vh;
+}
+
+/* 右侧隐藏：第三列变 0，中间自动填满 */
+.appShell.hideRight {
+  grid-template-columns: 320px 1fr 0;
+}
+
+#rightPanel {
+  min-width: 0;
+}
+
+.appShell.hideRight #rightPanel {
+  width: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+/* 右侧隐藏后显示一个“弹出按钮” */
+#rightPeekBtn {
+  position: fixed;
+  right: 14px;
+  top: 90px;
+  z-index: 50;
+  display: none;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(10,12,18,0.72);
+  color: #e8eef6;
+  cursor: pointer;
+}
+
+.appShell.hideRight #rightPeekBtn {
+  display: block;
+}
+
+.layout{
+  display: grid;
+  grid-template-columns: 320px 1fr 360px; /* 左 中 右 */
+  gap: 12px;
+}
+
+.layout.right-collapsed{
+  grid-template-columns: 320px 1fr; /* 右侧消失，中间填满 */
+}
+
+#rightPanel{ display: block; }
+.layout.right-collapsed #rightPanel{ display:none; }
+
+
+/* ====== Patch: match current index.html classes ====== */
+
+.layout{
+  display:grid;
+  grid-template-columns: 340px 1fr 340px;
+  gap:14px;
+  padding:14px;
+  height:calc(100vh - 86px);
+  align-items:start;
+}
+
+.leftPanel, .center, .rightPanel{
+  min-height:0;
+}
+
+.leftPanel{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.center{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-width:0;
+}
+
+.rightPanel{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  min-width:0;
+}
+
+/* 统一 input/select 外观（你 HTML 里没写 class，所以用选择器兜底） */
+.panel input, .panel select{
+  width:100%;
+  background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.12);
+  color:var(--text);
+  border-radius:12px;
+  padding:10px 10px;
+  outline:none;
+}
+.panel input::placeholder{ color:rgba(232,238,246,.38); }
+
+/* 面板标题间距更舒服 */
+.panelTitle{ font-size:14px; margin-bottom:8px; }
+
+/* canvas 更像“主舞台” */
+.canvasWrap{
+  flex:1;
+  min-height:420px;
+  border-radius:22px;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.16);
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.18)), rgba(0,0,0,.22);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 20px 60px rgba(0,0,0,.55);
+}
+
+/* 日志框高度固定可滚动 */
+.codeBox{
+  background:rgba(0,0,0,.20);
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:14px;
+  padding:10px;
+  margin-top:10px;
+  max-height:220px;
+  overflow:auto;
+  line-height:1.5;
+}
+
+/* 顶部搜索下拉 */
+.globalSearch{ position:relative; width:360px; }
+.searchDropdown{
+  position:absolute;
+  top:42px; left:0; right:0;
+  background:rgba(10,12,18,.92);
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:14px;
+  box-shadow: var(--shadow);
+  overflow:hidden;
+  z-index:50;
+}
+
+/* 右侧标题栏 */
+.rightHeader{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+
+/* 事件流容器 */
+.eventStream{
+  flex:1;
+  min-height:0;
+  overflow:auto;
+  padding-right:6px;
+}
+
+/* 右侧隐藏：只隐藏第三列 */
+.layout.right-collapsed{
+  grid-template-columns: 340px 1fr 0px;
+}
+.layout.right-collapsed .rightPanel{
+  display:none;
+}
+
+/* 浮动按钮 */
+.openRightFab{
+  position:fixed;
+  right:16px;
+  top:120px;
+  width:44px;
+  height:44px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(10,12,18,.72);
+  color:var(--text);
+  box-shadow: var(--shadow);
+  cursor:pointer;
+}
+
+
+.step{ margin-top:10px; }
+.stepLabel{ font-size:12px; opacity:.8; margin-bottom:6px; }
+.rowBtns{ display:flex; gap:10px; }
+.btnPrimary{ background:rgba(0,180,170,.18); border:1px solid rgba(0,180,170,.45); }
+.btnWarn{ background:rgba(220,80,80,.16); border:1px solid rgba(220,80,80,.45); }
+.hint{ font-size:12px; opacity:.65; margin-top:6px; }
+
+.kpiRow{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:10px;
+}
+.kpiCard{
+  min-width:110px;
+  padding:10px 12px;
+  border-radius:14px;
+  background:rgba(0,0,0,.22);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+.kpiLabel{ font-size:12px; opacity:.75; }
+.kpiValue{ font-size:20px; font-weight:700; margin-top:2px; }
+
+
+.legendBar{
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap;
+  padding:10px 12px;
+  margin-top:10px;
+  border-radius:14px;
+  background:rgba(0,0,0,.18);
+  border:1px solid rgba(255,255,255,.10);
+  color:rgba(232,238,246,.85);
+  font-size:12px;
+}
+.lgItem{ display:flex; align-items:center; gap:6px; opacity:.9; }
+.lgSwatch{ width:10px; height:10px; border-radius:3px; display:inline-block; }
+.lgSwatch.free{ background:#27d17f; }
+.lgSwatch.occ{ background:#e15a5a; }
+.lgSwatch.unknown{ background:#f1c84b; }
+.lgSwatch.aisle{ background:#2c4a7a; }
+.lgSwatch.wall{ background:#7a7a7a; }
+.lgSwatch.in{ background:#4aa3ff; }
+
+
+.layout.right-collapsed{
+  grid-template-columns: 340px 1fr 0px;
+}
+.layout.right-collapsed .rightPanel{
+  display:none;
+}
+.openRightFab.hidden{ display:none; }
+
+
+.modal.hidden{ display:none; }
+.modal{ position:fixed; inset:0; z-index:999; }
+.modalMask{
+  position:absolute; inset:0;
+  background:rgba(0,0,0,.55);
+}
+.modalCard{
+  position:absolute;
+  top:60px; left:50%;
+  transform:translateX(-50%);
+  width:min(900px, calc(100vw - 40px));
+  max-height:calc(100vh - 120px);
+  overflow:auto;
+  border-radius:18px;
+  background:rgba(10,12,18,.96);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow: 0 30px 100px rgba(0,0,0,.65);
+  padding:14px;
+}
+.modalHeader{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:12px; padding-bottom:10px;
+  border-bottom:1px solid rgba(255,255,255,.10);
+}
+.modalTitle{ font-size:14px; font-weight:700; }
+.modalBody{ padding-top:12px; }
+
+.floorPill{
+  display:flex; align-items:center; gap:8px;
+  padding:8px 10px;
+  border-radius:999px;
+  background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.14);
+}
+.floorLabel{ font-size:12px; opacity:.8; }
+.floorSelect{
+  font-size:14px;
+  font-weight:700;
+  padding:6px 10px;
+  border-radius:999px;
+  background:rgba(255,255,255,.06);
+  color:rgba(232,238,246,.95);
+  border:1px solid rgba(255,255,255,.14);
+  outline:none;
+}
+.floorSelect:focus{
+  border-color: rgba(80,170,255,.55);
+  box-shadow: 0 0 0 3px rgba(80,170,255,.18);
+}
+
+
+.globalSearch{ position:relative; min-width:320px; }
+#globalSearchInput{
+  width:100%;
+  padding:10px 12px;
+  border-radius:12px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.14);
+  color:rgba(232,238,246,.95);
+  outline:none;
+}
+#globalSearchInput:focus{
+  border-color: rgba(80,170,255,.55);
+  box-shadow: 0 0 0 3px rgba(80,170,255,.18);
+}
+
+.searchDropdown{
+  position:absolute;
+  top:44px; left:0; right:0;
+  border-radius:14px;
+  background:rgba(10,12,18,.96);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 20px 60px rgba(0,0,0,.55);
+  overflow:hidden;
+  z-index:50;
+}
+
+.searchItem{
+  padding:10px 12px;
+  cursor:pointer;
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.searchItem:last-child{ border-bottom:none; }
+.searchItem:hover{ background:rgba(255,255,255,.06); }
+.searchLeft{ font-weight:700; }
+.searchRight{ opacity:.7; font-size:12px; }
+
+
+/*  左侧面板可滚动，但报表粘在底部 */
+.leftPanel{
+  overflow-y:auto;
+  max-height: calc(100vh - 84px);
+}
+
+#reportPanel{
+  position: sticky;
+  bottom: 12px;
+  max-height: 42vh;
+  overflow: auto;
+}
+
+
+
+#floorSelect{
+  font-weight: 700;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.06);
+  color: #e9eef7;
+}
+
+.globalSearch input{
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.06);
+  color:#e9eef7;
+  min-width: 320px;
+}
+.searchDropdown{
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(10,12,18,.92);
+}
+
+
+/* ✅ KPI 不要悬浮盖住内容：回到正常文档流 */
+.kpiBar{
+  position: static !important;   /* 取消 absolute/fixed */
+  top: auto !important;
+  right: auto !important;
+  left: auto !important;
+  z-index: auto !important;
+
+  display: grid;
+  grid-template-columns: repeat(8, minmax(110px, 1fr));
+  gap: 10px;
+
+  margin: 12px 0 10px 0;
+  padding: 0;
+}
+
+/* 顶部区域变成两行：工具条 + KPI */
+.topbar{
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(10,12,18,.75);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+
+/* KPI 卡片更紧凑点，避免太高 */
+.kpiCard .k{ font-size: 12px; opacity: .75; }
+.kpiCard .v{ font-size: 18px; font-weight: 800; }
+
+/* ===== FIX: KPI 不重复 + 不遮挡 + 不溢出 ===== */
+
+/* 1) 如果你还没删 index.html 的 kpiRow，这里也强制隐藏，防止重复 */
+#kpiRow{ display:none !important; }
+
+/* 2) topbar 允许换行：第一行工具条，第二行 KPI */
+.topbar{
+  flex-wrap: wrap !important;
+  align-items: center !important;
+}
+
+/* 3) KPI 条：自动换行，不往右溢出 */
+.kpiBar{
+  width: 100% !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  margin-top: 10px !important;
+  position: static !important;  /* 禁止悬浮盖住内容 */
+}
+
+/* 4) KPI 卡片：别无限拉长 */
+.kpiBar .kpiCard{
+  min-width: 110px !important;
+  flex: 0 0 auto !important;
+}
+
+/* 5) layout 不要用死高度（你 topbar 两行后高度变了，calc 会错导致遮挡） */
+.layout{
+  height: auto !important;
+  min-height: calc(100vh - 140px) !important;
+}
+
+/* 6) 中间画布区域确保可见 */
+.canvasWrap{
+  min-height: 480px !important;
+}
+
+/* === 修复布局命名不一致：按 index.html 的 leftPanel/center/rightPanel 来 === */
+.layout{
+  display:grid;
+  grid-template-columns: 320px 1fr 320px;
+  gap:14px;
+  padding:14px;
+  min-height: calc(100vh - 86px);
+}
+
+.leftPanel, .center, .rightPanel{
+  min-height:0;
+}
+
+.center{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-height:0;
+}
+
+/* 地图容器自适应 */
+.canvasWrap{
+  background: rgba(10,12,18,.62);
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:16px;
+  box-shadow: 0 12px 38px rgba(0,0,0,.45);
+  min-height: 420px;
+  flex: 1;
+  overflow:hidden;
+  position:relative;
+}
+
+#garageCanvas{
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+/* 右侧栏：可隐藏 */
+.rightPanel{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.rightHeader{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+
+.rightActions{
+  display:flex;
+  gap:8px;
+}
+
+.eventStream{
+  flex:1;
+  min-height:0;
+  overflow:auto;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:14px;
+  padding:10px;
+  background: rgba(0,0,0,.25);
+}
+
+/* 右侧隐藏后的展开按钮 */
+.openRightFab{
+  position:fixed;
+  right:12px;
+  top:120px;
+  z-index:50;
+  border:1px solid rgba(255,255,255,.18);
+  background: rgba(0,0,0,.35);
+  color:#e8eef6;
+  border-radius:14px;
+  padding:10px 12px;
+  cursor:pointer;
+}
+.openRightFab.hidden{ display:none; }
+
+/* 右侧栏隐藏态（JS 会加这个类） */
+.rightPanel.hidden{
+  display:none;
+}
+
+/* 顶部 sticky 但不遮挡：别用 fixed */
+.topbar{
+  position:sticky;
+  top:0;
+  z-index:20;
+}

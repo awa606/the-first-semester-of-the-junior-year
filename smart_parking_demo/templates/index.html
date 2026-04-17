@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Smart Parking Admin</title>
+
+  <!-- 解决 favicon 404：如果你 static/ 里没有 favicon.ico，这行也不会报错，但浏览器仍会请求 /favicon.ico -->
+  <link rel="icon" href="/static/favicon.ico"/>
+
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+
+<body>
+  <!-- 顶部 KPI（如果你已有 KPI 卡片区，也可以放这里） -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brandTitle">Smart Parking</div>
+      <div class="brandSub">Admin Console</div>
+    </div>
+
+    <button id="adminBtn" class="btn">管理员</button>
+
+
+    <div class="floorPill">
+      <span class="floorLabel">楼层</span>
+      <select id="floorSelect" class="floorSelect"></select>
+    </div>
+    <button id="refreshBtn" class="btn">刷新</button>
+
+
+      <!-- 全局搜索 -->
+      <div class="globalSearch">
+        <input id="globalSearchInput" placeholder="全局搜索：车牌 / 车位号（Top5）" />
+        <div id="searchDropdown" class="searchDropdown" style="display:none;"></div>
+      </div>
+    </div>
+
+        <!--  KPI：总车位/空闲/占用/占用率/当前楼层/分区空位 -->
+    <div class="kpiBar">
+      <div class="kpiCard"><div class="k">总车位</div><div class="v" id="kpiTotalSpots">-</div></div>
+      <div class="kpiCard"><div class="k">空闲</div><div class="v" id="kpiFreeSpots">-</div></div>
+      <div class="kpiCard"><div class="k">占用</div><div class="v" id="kpiOccSpots">-</div></div>
+      <div class="kpiCard"><div class="k">占用率</div><div class="v" id="kpiOccRate">-</div></div>
+      <div class="kpiCard"><div class="k">当前楼层</div><div class="v" id="kpiFloor">-</div></div>
+      <div class="kpiCard"><div class="k">A区空位</div><div class="v" id="kpiZoneA">-</div></div>
+      <div class="kpiCard"><div class="k">B区空位</div><div class="v" id="kpiZoneB">-</div></div>
+      <div class="kpiCard"><div class="k">C区空位</div><div class="v" id="kpiZoneC">-</div></div>
+    </div>
+
+  </header>
+
+  <main class="layout">
+    <!-- 左侧：业务操作 -->
+    <aside class="leftPanel">
+      <section class="panel">
+        <div class="panelTitle">入库推荐</div>
+        <div class="row">
+          <input id="plateInput" placeholder="车牌号" />
+          <button id="recommendBtn" class="btn primary">推荐</button>
+        </div>
+        <div class="row">
+          <input id="recommendedSpot" placeholder="推荐车位" readonly />
+          <input id="photoFile" type="file" accept="image/*" />
+        </div>
+        <button id="parkBtn" class="btn">确认入库</button>
+      </section>
+
+      <section class="panel">
+        <div class="panelTitle">找车</div>
+        <div class="row">
+          <input id="findPlate" placeholder="车牌号(可选)" />
+          <input id="findSpot" placeholder="车位号(可选)" />
+        </div>
+        <button id="findBtn" class="btn">定位并规划</button>
+      </section>
+
+      <section class="panel">
+        <div class="panelTitle">出库</div>
+        <div class="row">
+          <input id="leavePlate" placeholder="车牌号" />
+          <button id="leaveBtn" class="btn danger">出库</button>
+        </div>
+      </section>
+
+      <!-- AGV 模块 -->
+  <div class="panel" id="agvPanel">
+    <div class="panelTitle">AGV 无人泊车</div>
+
+    <div class="step">
+      <div class="stepLabel">1)输入车牌</div>
+      <input id="agvPlate" placeholder="例如：AWA007" />
+    </div>
+
+    <div class="step">
+      <div class="stepLabel">2) 选择交接区</div>
+      <select id="dropoffSelect"></select>
+      <div class="hint">交接区来自后台 /api/dropoffs（先选交接区，再执行动作）</div>
+    </div>
+
+    <div class="step">
+      <div class="stepLabel">3) 选择动作</div>
+      <div class="rowBtns">
+        <button id="agvInBtn" class="btnPrimary">AGV 入库</button>
+        <button id="agvOutBtn" class="btnWarn">AGV 出库</button>
+      </div>
+      <div id="agvPreview" class="hint"></div>
+    </div>
+  </div>
+
+
+      <!-- 管理员报表/纠错（默认隐藏，勾选管理员模式显示） -->
+      <section class="panel hidden" id="reportPanel">
+        <div class="panelTitle">报表与纠错</div>
+
+        <div class="row">
+          <select id="reportRange">
+            <option value="today">今日</option>
+            <option value="week">本周</option>
+          </select>
+          <button id="reportBtn" class="btn">刷新报表</button>
+        </div>
+
+        <pre id="reportBox" class="codeBox"></pre>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <input id="fixSpotId" placeholder="车位号，如 F1-A-001" />
+          <select id="fixStatus">
+            <option value="FREE">FREE</option>
+            <option value="OCCUPIED">OCCUPIED</option>
+            <option value="UNKNOWN_OCCUPIED">UNKNOWN</option>
+          </select>
+        </div>
+        <div class="row">
+          <input id="fixReason" placeholder="纠错原因(可选)" />
+          <button id="fixBtn" class="btn">一键纠错</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 中间：地图 -->
+    <section class="center">
+      <div class="canvasWrap" id="mapCanvasWrap">
+        <canvas id="garageCanvas"></canvas>
+      </div>
+
+
+      <div class="legendBar">
+      <span class="lgItem"><i class="lgSwatch free"></i>空车位</span>
+      <span class="lgItem"><i class="lgSwatch occ"></i>占用车位</span>
+      <span class="lgItem"><i class="lgSwatch unknown"></i>未知占用</span>
+      <span class="lgItem"><i class="lgSwatch aisle"></i>通道</span>
+      <span class="lgItem"><i class="lgSwatch wall"></i>墙/障碍</span>
+      <span class="lgItem"><i class="lgSwatch in"></i>入口</span>
+    </div>
+
+
+      <section class="panel">
+        <div class="panelTitle">日志</div>
+        <pre id="logBox" class="codeBox"></pre>
+      </section>
+    </section>
+
+    <!-- 右侧：事件流（可隐藏） -->
+    <aside class="rightPanel" id="rightPanel">
+      <div class="rightHeader">
+        <div class="panelTitle">事件流</div>
+        <div class="rightActions">
+          <button id="clearEventsBtn" class="btn tiny">清空</button>
+          <button id="hideRightBtn" class="btn tiny">隐藏</button>
+        </div>
+      </div>
+      <div id="eventList" class="eventStream"></div>
+    </aside>
+
+    <!-- 右侧隐藏后出现的“展开”按钮 -->
+    <button id="openRightFab" class="openRightFab hidden" title="打开事件流">◀</button>
+
+  </main>
+
+  <div id="adminModal" class="modal hidden">
+    <div class="modalMask" id="adminModalMask"></div>
+    <div class="modalCard">
+      <div class="modalHeader">
+        <div class="modalTitle">管理员 · 报表与纠错</div>
+        <button id="adminCloseBtn" class="btn">关闭</button>
+      </div>
+
+      <div class="modalBody">
+        <div class="row">
+          <select id="reportRange">
+            <option value="today">今日</option>
+            <option value="week">本周</option>
+          </select>
+          <button id="reportBtn" class="btn">刷新报表</button>
+        </div>
+
+        <pre id="reportBox" class="codeBox"></pre>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <input id="fixSpotId" placeholder="车位号，如 F1-A-001" />
+          <select id="fixStatus">
+            <option value="FREE">FREE</option>
+            <option value="OCCUPIED">OCCUPIED</option>
+            <option value="UNKNOWN_OCCUPIED">UNKNOWN</option>
+          </select>
+        </div>
+        <div class="row">
+          <input id="fixReason" placeholder="纠错原因(可选)" />
+          <button id="fixBtn" class="btn">一键纠错</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

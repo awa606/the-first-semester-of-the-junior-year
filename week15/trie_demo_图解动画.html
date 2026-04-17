@@ -1,0 +1,252 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Sun Dec 14 10:40:08 2025
+
+@author: Administrato
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Trie 深度可视化：位置即信息</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; }
+        h1 { color: #333; margin-bottom: 10px; }
+        .controls { margin: 20px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 6px; margin: 5px; transition: 0.2s; }
+        button:hover { background: #0056b3; }
+        button.mode-btn { background: #28a745; }
+        input { padding: 10px; font-size: 16px; border: 2px solid #ddd; border-radius: 6px; width: 200px; }
+        
+        #canvas-container { 
+            position: relative; 
+            width: 800px; 
+            height: 500px; 
+            background: white; 
+            border-radius: 12px; 
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1); 
+            overflow: hidden;
+        }
+        
+        /* 树节点样式 */
+        .node {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: #fff;
+            border: 3px solid #999;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            z-index: 2;
+            transition: all 0.5s ease;
+        }
+        
+        /* 激活状态：路口亮灯 */
+        .node.active { border-color: #ff4757; background: #ffeaa7; transform: scale(1.2); box-shadow: 0 0 15px #ff4757; }
+        .node.end { background: #ff4757; color: white; border-color: #ff4757; }
+        
+        /* 边线 */
+        .edge {
+            position: absolute;
+            background: #ccc;
+            height: 3px;
+            transform-origin: 0 50%;
+            z-index: 1;
+            transition: background 0.5s;
+        }
+        .edge.active { background: #ff4757; height: 4px; }
+        
+        /* 边上的标签（关键信息！） */
+        .edge-label {
+            position: absolute;
+            background: #eee;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #555;
+            font-weight: bold;
+            z-index: 3;
+        }
+        
+        #status { margin-top: 15px; font-size: 18px; color: #555; height: 30px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>🚀 Trie 可视化：位置即信息</h1>
+    
+    <div class="controls">
+        <div style="margin-bottom: 15px;">
+            <button class="mode-btn" onclick="setMode('binary')">🔄 切换为：二进制模式 (0/1)</button>
+            <button class="mode-btn" onclick="setMode('alpha')">🔄 切换为：字母模式 (a-z)</button>
+        </div>
+        <input type="text" id="inputKey" placeholder="输入 0 或 1 (如 101)...">
+        <button onclick="insert()">📥 插入数据</button>
+        <button onclick="search()">🔍 演示查找路径</button>
+        <button onclick="clearTree()">🗑️ 清空</button>
+        <div id="status">当前为空树</div>
+    </div>
+
+    <div id="canvas-container">
+        <!-- 动态生成的树节点在这里 -->
+    </div>
+
+<script>
+    let mode = 'binary';
+    let treeData = { id: 'root', children: {}, isEnd: false, x: 400, y: 50 };
+    const container = document.getElementById('canvas-container');
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('inputKey').placeholder = (mode === 'binary') ? "输入 0 或 1 (如 101)..." : "输入字母 (如 cat)...";
+        clearTree();
+        document.getElementById('status').innerText = `已切换到 ${mode === 'binary' ? '二进制' : '字母'} 模式`;
+    }
+
+    function clearTree() {
+        treeData = { id: 'root', children: {}, isEnd: false, x: 400, y: 50 };
+        renderTree();
+    }
+
+    function insert() {
+        const key = document.getElementById('inputKey').value;
+        if (!key) return;
+        
+        let node = treeData;
+        let currentX = 400;
+        let currentY = 50;
+        let level = 1;
+        let spread = 200; // 每一层的水平间距递减
+
+        for (let char of key) {
+            if (!node.children[char]) {
+                // 计算子节点坐标（简单的二叉/多叉布局逻辑）
+                // 二进制模式：0往左，1往右
+                let offsetX = 0;
+                if (mode === 'binary') {
+                    offsetX = (char === '0') ? -spread : spread;
+                } else {
+                    // 字母简单处理：随机散开一点，不仅限于二叉
+                    offsetX = (Math.random() - 0.5) * spread * 2; 
+                }
+                
+                node.children[char] = {
+                    id: Math.random().toString(36).substr(2, 9),
+                    children: {},
+                    isEnd: false,
+                    x: node.x + offsetX / level, // 层级越深，间距越小
+                    y: node.y + 80
+                };
+            }
+            node = node.children[char];
+            level++;
+        }
+        node.isEnd = true;
+        renderTree();
+        document.getElementById('status').innerText = `✅ 已插入: ${key}`;
+    }
+
+    async function search() {
+        const key = document.getElementById('inputKey').value;
+        if (!key) return;
+        
+        // 重置高亮
+        document.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
+        
+        let node = treeData;
+        // 高亮根节点
+        highlightNode(node.id);
+        document.getElementById('status').innerText = "🏁 起点：ROOT";
+        
+        for (let char of key) {
+            await sleep(800); // 慢放动画
+            
+            if (node.children[char]) {
+                // 找到边，高亮边
+                highlightEdge(node.id, char);
+                document.getElementById('status').innerText = `🚶 走过路径 '${char}' ...`;
+                
+                node = node.children[char];
+                // 高亮新节点
+                highlightNode(node.id);
+            } else {
+                document.getElementById('status').innerText = `❌ 路断了！没有 '${char}' 这条路`;
+                return;
+            }
+        }
+        
+        await sleep(500);
+        if (node.isEnd) {
+            document.getElementById('status').innerText = `🎉 找到目标！(这里藏着值)`;
+            document.getElementById(node.id).classList.add('end');
+        } else {
+            document.getElementById('status').innerText = `⚠️ 只是路过，这里不是终点`;
+        }
+    }
+
+    function highlightNode(id) {
+        const el = document.getElementById(id);
+        if(el) el.classList.add('active');
+    }
+    
+    function highlightEdge(parentId, char) {
+        const el = document.getElementById(`edge-${parentId}-${char}`);
+        if(el) el.classList.add('active');
+    }
+
+    function renderTree() {
+        container.innerHTML = '';
+        drawNode(treeData);
+    }
+
+    function drawNode(node) {
+        // 画节点
+        const div = document.createElement('div');
+        div.className = `node ${node.isEnd ? 'end' : ''}`;
+        div.style.left = (node.x - 20) + 'px';
+        div.style.top = (node.y - 20) + 'px';
+        div.id = node.id;
+        // 重点：节点里不写字！或者是空的！
+        div.innerText = node.isEnd ? "★" : ""; 
+        container.appendChild(div);
+
+        // 画子节点和边
+        for (let char in node.children) {
+            const child = node.children[char];
+            
+            // 画连线
+            const length = Math.sqrt(Math.pow(child.x - node.x, 2) + Math.pow(child.y - node.y, 2));
+            const angle = Math.atan2(child.y - node.y, child.x - node.x) * 180 / Math.PI;
+            
+            const edge = document.createElement('div');
+            edge.className = 'edge';
+            edge.id = `edge-${node.id}-${char}`;
+            edge.style.width = length + 'px';
+            edge.style.left = node.x + 'px';
+            edge.style.top = node.y + 'px';
+            edge.style.transform = `rotate(${angle}deg)`;
+            container.appendChild(edge);
+            
+            // 画边上的标签 (这才是 Key 的载体！)
+            const label = document.createElement('div');
+            label.className = 'edge-label';
+            label.innerText = char;
+            // 计算标签位置：线段中间
+            label.style.left = (node.x + child.x)/2 - 10 + 'px';
+            label.style.top = (node.y + child.y)/2 - 10 + 'px';
+            container.appendChild(label);
+
+            drawNode(child);
+        }
+    }
+
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+    // 初始化画一次
+    renderTree();
+</script>
+</body>
+</html>

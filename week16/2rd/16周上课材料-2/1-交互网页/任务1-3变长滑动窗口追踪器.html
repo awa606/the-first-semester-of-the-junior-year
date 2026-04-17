@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>双指针联动演示 - 破解逻辑黑盒</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .pointer-l { border-color: #ef4444; color: #ef4444; border-left-width: 4px; }
+        .pointer-r { border-color: #3b82f6; color: #3b82f6; border-left-width: 4px; }
+        .active-window { background-color: #dbeafe; border: 2px solid #3b82f6; }
+        .danger-zone { background-color: #fee2e2; border-color: #ef4444; }
+    </style>
+</head>
+<body class="bg-slate-50 p-6">
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold text-slate-800">变长滑动窗口：双指针同步演示</h1>
+            <p class="text-slate-600">观察平均相似度跌破 <span class="font-bold text-red-600">0.5</span> 时，左指针是如何“追赶”的。</p>
+        </header>
+
+        <!-- 公式看板 -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border mb-6 flex justify-around items-center">
+            <div class="text-center">
+                <p class="text-xs text-slate-400">窗口内总分 (Sum)</p>
+                <p id="sum-display" class="text-xl font-mono font-bold">0.0</p>
+            </div>
+            <div class="text-2xl text-slate-300">÷</div>
+            <div class="text-center">
+                <p class="text-xs text-slate-400">窗口长度 (R-L+1)</p>
+                <p id="len-display" class="text-xl font-mono font-bold">0</p>
+            </div>
+            <div class="text-2xl text-slate-300">=</div>
+            <div class="text-center p-2 rounded bg-slate-50 border w-32">
+                <p class="text-xs text-slate-400">当前平均值</p>
+                <p id="avg-display" class="text-xl font-mono font-bold text-blue-600">0.00</p>
+            </div>
+        </div>
+
+        <!-- 视频序列 -->
+        <div class="relative bg-white py-16 px-4 rounded-xl shadow-inner border overflow-x-hidden mb-8 min-h-[200px]">
+            <div id="container" class="flex gap-4 items-center">
+                <!-- 数据由JS生成 -->
+            </div>
+            <!-- 指针 -->
+            <div id="pointer-l" class="absolute top-4 transition-all duration-500 pointer-l font-bold pl-2">Left (L)</div>
+            <div id="pointer-r" class="absolute bottom-4 transition-all duration-500 pointer-r font-bold pl-2">Right (R)</div>
+        </div>
+
+        <!-- 操作区 -->
+        <div class="flex items-center gap-4">
+            <button onclick="step()" id="btn" class="bg-slate-800 hover:bg-black text-white px-8 py-3 rounded-lg font-bold transition">点击执行下一步</button>
+            <div id="log" class="text-sm font-medium text-blue-800 bg-blue-50 px-4 py-3 rounded-lg flex-1 border border-blue-100">
+                准备开始...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 【关键】更新了数据：0.1和0.2会迅速拉低平均分，迫使L移动
+        const data = [
+            {v: 0.6, tag: "科技"}, {v: 0.7, tag: "AI"}, 
+            {v: 0.1, tag: "八卦"}, {v: 0.2, tag: "广告"}, // 垃圾内容，会触发“条件破裂”
+            {v: 0.8, tag: "数码"}, {v: 0.9, tag: "算法"}
+        ];
+        
+        let L = 0, R = 0, sum = 0, threshold = 0.5, isShrinking = false;
+
+        function init() {
+            const c = document.getElementById('container');
+            c.innerHTML = data.map((d, i) => `
+                <div id="box-${i}" class="min-w-[100px] border p-3 rounded bg-white transition-all text-center">
+                    <div class="text-xs text-slate-400">#${i}</div>
+                    <div class="font-bold">${d.tag}</div>
+                    <div class="text-xs mt-1 text-blue-500 font-mono">${d.v}</div>
+                </div>
+            `).join('');
+            updateUI();
+        }
+
+        function step() {
+            const log = document.getElementById('log');
+            
+            if (!isShrinking) {
+                // 尝试右移
+                if (R >= data.length) {
+                    log.innerText = "🎉 演示完毕！已扫描完所有视频。";
+                    return;
+                }
+                sum += data[R].v;
+                let avg = sum / (R - L + 1);
+                log.innerText = `右指针移动到 #${R}。当前平均值 ${avg.toFixed(2)}`;
+                
+                if (avg < threshold) {
+                    isShrinking = true;
+                    log.innerHTML = `⚠️ <span class="text-red-600">条件破裂！</span> 平均值低于 ${threshold}，左指针必须收缩！`;
+                } else {
+                    R++; // 只有条件满足时才继续右移
+                }
+            } else {
+                // 条件不满足，强制收缩左指针
+                sum -= data[L].v;
+                L++;
+                let avg = (R - L + 1) > 0 ? sum / (R - L + 1) : 0;
+                log.innerText = `左指针抛弃 #${L-1}。新平均值 ${avg.toFixed(2)}`;
+                
+                if (avg >= threshold || L > R) {
+                    isShrinking = false;
+                    R++; // 恢复健康，右指针继续
+                    log.innerText += " ✅ 恢复达标，右指针继续探索。";
+                }
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            const cardW = 100 + 16;
+            document.getElementById('pointer-l').style.left = (L * cardW + 16) + 'px';
+            document.getElementById('pointer-r').style.left = (R * cardW + 16) + 'px';
+            
+            let avg = (R - L + 1) > 0 ? sum / (R - L + 1) : 0;
+            document.getElementById('sum-display').innerText = sum.toFixed(1);
+            document.getElementById('len-display').innerText = (R - L + 1);
+            document.getElementById('avg-display').innerText = avg.toFixed(2);
+            document.getElementById('avg-display').className = `text-xl font-mono font-bold ${avg < threshold ? 'text-red-600' : 'text-blue-600'}`;
+
+            data.forEach((_, i) => {
+                const b = document.getElementById(`box-${i}`);
+                b.className = `min-w-[100px] border p-3 rounded transition-all text-center ${ (i>=L && i<=R) ? (avg < threshold ? 'danger-zone' : 'active-window') : 'bg-white text-slate-300' }`;
+            });
+        }
+
+        init();
+    </script>
+</body>
+</html>

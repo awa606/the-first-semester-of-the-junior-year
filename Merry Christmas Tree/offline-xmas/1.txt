@@ -1,0 +1,1893 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Offline Xmas Tree (Three.js + MediaPipe, Vite)</title>
+  <style>
+    html, body { margin:0; height:100%; overflow:hidden; background:#05060a; }
+    #app { position:fixed; inset:0; }
+
+    /* 玻璃拟态 UI */
+    #ui{
+      position:fixed; left:12px; top:12px; z-index:20;
+      display:flex; gap:10px; align-items:center;
+      padding:10px 12px; border-radius:14px;
+      background:rgba(10,12,18,.55); backdrop-filter: blur(10px);
+      border:1px solid rgba(255,255,255,.12);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      color:#e9eef7; user-select:none;
+    }
+    #ui button{
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.06);
+      color:#e9eef7; padding:8px 10px;
+      border-radius:12px; cursor:pointer;
+      
+    }
+    #ui button:hover{ background:rgba(255,255,255,.10); }
+    #ui .hint{ opacity:.75; font-size:12px; }
+
+
+
+    /* 摄像头 Dock（可隐藏） */
+    #cvDock{
+      position:fixed; right:12px; bottom:12px; z-index:18;
+      width:260px; height:180px;
+      border-radius:16px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(10,12,18,.55);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+      opacity:.88;
+      display:flex; flex-direction:column;
+    }
+    #cvHead{
+      display:flex; align-items:center; justify-content:space-between;
+      padding:8px 10px;
+      font-family: ui-sans-serif, system-ui;
+      font-size:12px; color:#e9eef7;
+      border-bottom:1px solid rgba(255,255,255,.10);
+    }
+    #cvHead .miniBtn{
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.06);
+      color:#e9eef7; padding:4px 8px;
+      border-radius:10px; cursor:pointer;
+      font-size:12px;
+    }
+    #cvHead .miniBtn:hover{ background:rgba(255,255,255,.10); }
+    #videoWrap{ position:relative; flex:1; }
+    #cam{
+      position:absolute; inset:0;
+      width:100%; height:100%;
+      object-fit:cover;
+      transform: scaleX(-1);
+    }
+    #camOverlay{
+      position:absolute; inset:0;
+      pointer-events:none;
+      background: radial-gradient(ellipse at center, rgba(255,255,255,.0) 0%, rgba(0,0,0,.30) 70%, rgba(0,0,0,.55) 100%);
+      mix-blend-mode: multiply;
+    }
+
+    /* loader */
+    #loader{
+      position:fixed; inset:0; z-index:50;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      font-family: ui-sans-serif, system-ui;
+      color:#e9eef7;
+      background: radial-gradient(1200px 800px at 50% 45%, rgba(255,240,210,.08), rgba(5,6,10,1));
+    }
+    #loader .bar{
+      margin-top:14px;
+      width:320px; height:10px; border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      overflow:hidden;
+      background:rgba(255,255,255,.06);
+    }
+    #loader .bar > div{
+      height:100%; width:30%;
+      background: linear-gradient(90deg, rgba(255,255,255,.0), rgba(255,220,170,.9), rgba(255,255,255,.0));
+      animation: shimmer 1.2s linear infinite;
+    }
+    @keyframes shimmer{
+      0%{ transform:translateX(-60%); }
+      100%{ transform:translateX(260%); }
+    }
+
+    .hidden { display:none !important; }
+  </style>
+
+  <!-- 本地 importmap：完全离线 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/",
+      "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.js"
+    }
+  }
+  </script>
+</head>
+
+<body>
+  <div id="app"></div>
+
+  <!-- <div id="title">JOYEUX NOËL</div> -->
+
+  <div id="ui">
+    <button id="btnAdd">ADD MEMORIES</button>
+    <button id="btnScatter">SCATTER</button>
+    <button id="btnTree">TREE</button>
+    <button id="btnFocus">FOCUS</button>
+    <button id="btnCam">CAM</button>
+    <button id="btnOrn">ORNAMENTS</button>
+    <span class="hint">H: hide UI · C: toggle cam · pinch: focus</span>
+    <input id="file" type="file" accept="image/*" multiple class="hidden"/>
+  </div>
+
+  <div id="cvDock">
+    <div id="cvHead">
+      <span>Camera Preview</span>
+      <button id="cvHide" class="miniBtn">Hide</button>
+    </div>
+    <div id="videoWrap">
+      <video id="cam" playsinline autoplay muted></video>
+      <div id="camOverlay"></div>
+    </div>
+  </div>
+
+  <div id="loader">
+    <div style="font-size:16px; letter-spacing:.08em; opacity:.9;">Booting…</div>
+    <div style="margin-top:8px; font-size:12px; opacity:.7;">Three.js + MediaPipe (Offline)</div>
+    <div class="bar"><div></div></div>
+    <div id="bootLog" style="margin-top:14px; font-size:12px; opacity:.65;"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    import * as vision from '@mediapipe/tasks-vision';
+    const { FilesetResolver, HandLandmarker } = vision;
+
+    // ==========================
+    // Tree surface profile CONSTS (一定要在最前面)
+    // ==========================
+    const SURF_BINS = 90;
+
+    // 全局 surface 数据（先给初值）
+    let surf = {
+      yMin: -6,
+      yMax: 16,
+      maxR: new Float32Array(SURF_BINS)
+    };
+
+
+    // --------------------------
+    // small utils
+    // --------------------------
+    const $ = (id)=>document.getElementById(id);
+    const logEl = $('bootLog');
+    const log = (s)=>{ if(logEl) logEl.textContent = s; console.log(s); };
+
+    // --------------------------
+    // UI
+    // --------------------------
+    const ui = $('ui');
+    const cvDock = $('cvDock');
+    const camVideo = $('cam');
+    const btnAdd = $('btnAdd');
+    const btnScatter = $('btnScatter');
+    const btnTree = $('btnTree');
+    const btnFocus = $('btnFocus');
+    const btnCam = $('btnCam');
+    const fileInput = $('file');
+    const cvHide = $('cvHide');
+    const btnOrn = $('btnOrn');
+
+
+    let uiHidden = false;
+    let camHidden = false;
+
+    const ornDummy = new THREE.Object3D();
+
+
+    function setUIHidden(v){
+      uiHidden = v;
+      ui.style.display = uiHidden ? 'none' : 'flex';
+    }
+    function setCamHidden(v){
+      camHidden = v;
+      cvDock.style.display = camHidden ? 'none' : 'flex';
+    }
+
+    window.addEventListener('keydown', (e)=>{
+      if(e.key === 'h' || e.key === 'H') setUIHidden(!uiHidden);
+      if(e.key === 'c' || e.key === 'C') setCamHidden(!camHidden);
+    });
+    cvHide.onclick = ()=>setCamHidden(true);
+    btnCam.onclick = ()=>setCamHidden(!camHidden);
+
+    // --------------------------
+    // Three scene
+    // --------------------------
+    const container = document.getElementById('app');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 2000);
+    camera.position.set(0, 2, 38);
+    const defaultCamPos = new THREE.Vector3(0, 2.8, 44.0);   // 比你原来 38 更远一点
+    const defaultTarget = new THREE.Vector3(0, 6.0, 0);
+
+
+    const mainGroup = new THREE.Group();
+    scene.add(mainGroup);
+
+    // mainGroup.position.y = -2;
+
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.toneMapping = THREE.ReinhardToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    container.appendChild(renderer.domElement);
+
+    // environment + soft lights
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const amb = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(amb);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+    dir.position.set(6, 10, 8);
+    scene.add(dir);
+
+    // postprocessing bloom (柔一点，不炸)
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.10, 0.35, 0.80);
+    composer.addPass(bloom);
+
+    window.addEventListener('resize', ()=>{
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+    });
+
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 8;
+    controls.maxDistance = 95;
+    controls.target.set(0, 3.5, 0);
+    controls.enablePan = true;
+    controls.minPolarAngle = 0.12;          // 不允许翻到树底下
+    controls.maxPolarAngle = Math.PI * 0.70;
+    controls.update();
+    // --------------------------
+    // Romantic point sprite texture (bokeh)
+    // --------------------------
+    function makeBokehTexture(){
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+
+      const g = ctx.createRadialGradient(32,32,0, 32,32,32);
+      g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      g.addColorStop(0.12,'rgba(255,255,255,0.85)');
+      g.addColorStop(0.35,'rgba(255,220,170,0.18)');
+      g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+
+      ctx.clearRect(0,0,64,64);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(32,32,30,0,Math.PI*2);
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+
+    const bokehTex = makeBokehTexture();
+
+    // --------------------------
+    // Particles: tree lights + dust (two layers)
+    // --------------------------
+    const TREE_LIGHTS = 1800;
+    const DUST = 1800;
+
+    // 树形目标（只保留一套）
+    let dustStarTarget   = null;          // 星空目标（dust 永远用这个）
+    let lightsTreeTarget = null;     // ✅ 一定要提前
+    const lightsScatterTarget = buildScatterTargets(TREE_LIGHTS);
+    const dustScatterTarget = buildScatterTargets(DUST);
+
+    function loadImage(src){
+    return new Promise((res, rej)=>{
+        const img = new Image();
+        img.onload = ()=>res(img);
+        img.onerror = rej;
+        img.src = src;
+    });
+    }
+
+    function buildTreeTargetsFrustumShellLayers(count, opts = {}) {
+      const {
+        layers = 16,
+        H = 22.0,
+        R0 = 12.5,
+        y0 = -6.0,
+
+        gap = 0.28,        // 层间距
+        band = 0.85,       // 每层带状厚度（别太小，否则像线）
+        shell = 0.22,      // 外壳厚度（径向）
+        innerRatio = 0.60, // 中空比例（你说“圆台里减小圆台”，调大）
+        rimBias = 0.90,    // 外缘偏置（越大越贴外壳）
+        slope = 0.55,      // 斜带（像圆台侧面）
+        droop = 0.90,      // 外缘下垂（树叶边缘感）
+        swirl = 0.55,
+        rough = 0.14,
+
+        trunkRatio = 0.015,
+        trunkR = 0.55,
+      } = opts;
+
+      const out = new Float32Array(count * 3);
+
+      // 每层中心 y（顶密底疏）
+      const layerY = [];
+      for (let k = 0; k < layers; k++) {
+        const t = k / (layers - 1);          // 0..1 顶->底
+        const y = y0 + (1 - t * t) * H;
+        layerY.push(y);
+      }
+
+      function outerRadiusAtLayer(k) {
+        const t = k / (layers - 1);          // 0..1 顶->底
+        let r = R0 * Math.pow(t, 0.95);      // 底大顶小
+        r *= (0.92 + 0.08 * Math.sin(k * 1.6));
+        return r;
+      }
+
+      for (let i = 0; i < count; i++) {
+
+        // 少量主干点：让中间不假
+        if (Math.random() < trunkRatio) {
+          const yy = y0 + Math.random() * H;
+          const ang = Math.random() * Math.PI * 2;
+          const rr = trunkR * Math.sqrt(Math.random());
+          out[i*3+0] = Math.cos(ang) * rr;
+          out[i*3+1] = yy;
+          out[i*3+2] = Math.sin(ang) * rr;
+          continue;
+        }
+
+        // 选层（偏向底部）
+        const k = Math.min(layers - 1, Math.floor(Math.pow(Math.random(), 0.65) * layers));
+        const yCenter = layerY[k];
+
+        const rOuter = outerRadiusAtLayer(k);
+        const rInner = rOuter * innerRatio;
+
+        // 外壳采样：贴外壳（更像树表面）
+        const rShellMin = Math.max(rInner, rOuter * (1.0 - shell));
+        let rr;
+        if (Math.random() < rimBias) {
+          rr = rShellMin + (rOuter - rShellMin) * (1.0 - Math.pow(Math.random(), 0.22));
+        } else {
+          // 少量往里填一点点（但仍保持中空）
+          rr = rInner + (rOuter - rInner) * Math.sqrt(Math.random()) * 0.6;
+        }
+
+        const ang = Math.random() * Math.PI * 2 + swirl * k;
+
+        // 斜带 + 下垂：越靠外 y 越低
+        const radial01 = rr / Math.max(1e-6, rOuter);
+        const slant = slope * radial01;
+        const edgeDroop = droop * radial01 * radial01;
+
+        // 层间 gap：把层明显拉开
+        // 让层间隔随层号变化：上面略分层，底部更紧凑
+        const kt = k / (layers - 1);          // 0..1 顶->底
+        const gapLocal = gap * (0.55 + 0.45 * (1.0 - kt));  // 底部更小
+        const yGapShift = k * gapLocal;
+
+        let x = Math.cos(ang) * rr;
+        let z = Math.sin(ang) * rr;   //  必须有这句
+        let y = yCenter - yGapShift
+          + (Math.random() - 0.5) * band
+          - slant * 0.55
+          - edgeDroop * (0.30 + 0.18 * Math.random());
+
+
+        // 给“外表面”一点厚度（别成纸片）
+        z += (Math.random() - 0.5) * (0.25 + 0.65 * radial01);
+
+        // rough 打散
+        x += (Math.random() - 0.5) * rough;
+        y += (Math.random() - 0.5) * rough * 0.35;
+        z += (Math.random() - 0.5) * rough;
+
+        // ✅ 关键：写回 out（你原来缺的就是这个）
+        out[i*3+0] = x;
+        out[i*3+1] = y;
+        out[i*3+2] = z;
+      }
+
+      return out;
+    }
+
+
+
+    function buildTreeTargetsPretty(count, opt = {}) {
+      const H = opt.height ?? 24.0;        // 树高
+      const R = opt.radius ?? 10.5;        // 底部半径
+      const y0 = opt.yOffset ?? -7.5;      // 整体下移（你说树靠上，就调这个更负）
+      const tiers = opt.tiers ?? 9;        // 层数（越大越细腻）
+      const tierAmp = opt.tierAmp ?? 0.25; // 层起伏强度
+      const blob = opt.blob ?? 0.55;       // “云团感”
+      const twist = opt.twist ?? 1.6;      // 整体扭转（让树更活）
+      const hollow = opt.hollow ?? 0.35;   // 0~1，越大越空心（建议 0.25~0.45）
+      const out = new Float32Array(count * 3);
+
+      // 层级中心高度（从上到下）
+      const tierYs = [];
+      for (let i = 0; i < tiers; i++) {
+        const t = i / (tiers - 1); // 0..1
+        // 层间距：上密下疏，树更像
+        tierYs.push(t * t);
+      }
+
+      for (let i = 0; i < count; i++) {
+        // 1) 先选一个“层”
+        const k = (Math.random() * tiers) | 0;
+        const tLayer = tierYs[k]; // 0..1
+        // 在层内上下抖动，让它不是薄片
+        let t = tLayer + (Math.random() - 0.5) * (0.06 + 0.08 * tLayer);
+        t = Math.min(1, Math.max(0, t));
+
+        // 2) 高度 y
+        const y = y0 + (1.0 - t) * H;
+
+        // 3) 这一高度的基础半径（锥体收敛 + 层台阶）
+        let rBase = (t) * R;
+
+        // 层台阶：每层略微“外扩”，形成松枝盘
+        const step = 0.82 + 0.22 * Math.sin((k / tiers) * Math.PI);
+        rBase *= step;
+
+        // 层起伏：让外轮廓有“松针云团”那种不规则
+        const wobble = 1.0 + tierAmp * Math.sin(t * 6.0 * Math.PI + twist);
+        rBase *= wobble;
+
+        // 4) 在该半径内取点：用 sqrt 分布更均匀
+        // hollow：控制中空程度（越大越靠外）
+        const rr = Math.pow(Math.random(), 0.5 + hollow) * rBase;
+
+        // 5) 角度：加一点高度相关扭转，增加层次
+        const ang = Math.random() * Math.PI * 2.0 + t * twist;
+
+        let x = Math.cos(ang) * rr;
+        let z = Math.sin(ang) * rr;
+
+        // 6) 体积厚度：越靠外越厚，越靠上越薄
+        const thick = blob * (0.25 + 0.75 * t) * (0.35 + 0.65 * (rr / Math.max(0.001, rBase)));
+        z += (Math.random() - 0.5) * thick;
+
+        // 7) 少量点往内收，填充树心（避免“只有外壳”）
+        if (Math.random() < 0.22) {
+          x *= 0.55;
+          z *= 0.55;
+        }
+
+        // 8) 轻微抖动，让它更“粒子”
+        x += (Math.random() - 0.5) * 0.20;
+        z += (Math.random() - 0.5) * 0.20;
+
+        out[i*3+0] = x;
+        out[i*3+1] = y;
+        out[i*3+2] = z;
+      }
+
+      return out;
+    }
+    
+
+  function buildGarlandTargets(count, opt = {}) {
+    const H = opt.height ?? 24.0;
+    const R = opt.radius ?? 10.5;
+    const y0 = opt.yOffset ?? -7.5;
+    const turns = opt.turns ?? 3.2;      // 绕几圈
+    const wiggle = opt.wiggle ?? 0.45;   // 抖动强度
+    const out = new Float32Array(count * 3);
+
+    for (let i = 0; i < count; i++) {
+      const u = i / (count - 1); // 0..1 自上而下
+      const t = 1.0 - u;         // 1(底)->0(顶) or 反过来随你
+      const y = y0 + u * H;
+
+      // 半径随高度变化（锥体）
+      const r = (u) * R * (0.95 + 0.05 * Math.sin(u * 8.0));
+
+      const a = u * turns * Math.PI * 2.0;
+      let x = Math.cos(a) * r;
+      let z = Math.sin(a) * r;
+
+      // 让灯带“贴着树”但有点漂浮
+      x += (Math.random() - 0.5) * wiggle;
+      z += (Math.random() - 0.5) * wiggle;
+
+      out[i*3+0] = x;
+      out[i*3+1] = y;
+      out[i*3+2] = z;
+    }
+    return out;
+  }
+
+
+    //  美观稳定：分层枝叶盘（tiers）+ 主干少量点 + swirl 扭转 + 体积厚度随半径变大
+    function buildTreeTargetsBeautiful(count, opts = {}) {
+      const {
+        tiers = 10,          // 8~12 都行
+        H = 22.0,            // 树高
+        R0 = 12.5,           // 底部最大半径
+        y0 = -6.0,           // 整体下移（你说树靠上就调这个，越小越往下）
+        tierThickness = 0.55,// 每层厚度（薄一点像枝叶盘）
+        expFalloff = 1.85,   // 半径指数递减（>1 更像树）
+        swirl = 0.55,        // 每层旋转扭曲强度（避免规则圆盘）
+        rimBias = 0.72,      // 外缘点占比（大部分在外缘更像灯串）
+        innerFill = 0.55,    // 内部填充强度（小一点避免成“团”）
+        outerDepth = 1.25,   // 外缘体积厚度（越外越厚）
+        trunkRatio = 0.06,   // 主干点比例（少量就够）
+        trunkR = 0.55,       // 主干半径
+      } = opts;
+
+      const out = new Float32Array(count * 3);
+
+      // 让“每层的点数”更合理：底部层面积更大 -> 点更多
+      // 用一个简单权重：w(k) ~ R(k)^2
+      const weights = [];
+      let wSum = 0;
+      for (let k = 0; k < tiers; k++) {
+        const t = k / (tiers - 1);         // 0(top) -> 1(bottom)
+        const r = R0 * Math.pow(1 - t, expFalloff);
+        const w = Math.max(0.0001, r * r);
+        weights.push(w);
+        wSum += w;
+      }
+
+      function pickTier() {
+        let r = Math.random() * wSum;
+        for (let k = 0; k < tiers; k++) {
+          r -= weights[k];
+          if (r <= 0) return k;
+        }
+        return tiers - 1;
+      }
+
+      for (let i = 0; i < count; i++) {
+        // 少量主干点：让“中心结构”更真实
+        if (Math.random() < trunkRatio) {
+          const yy = y0 + Math.random() * H;
+          const ang = Math.random() * Math.PI * 2;
+          const rr = trunkR * Math.sqrt(Math.random());
+          out[i * 3 + 0] = Math.cos(ang) * rr + (Math.random() - 0.5) * 0.06;
+          out[i * 3 + 1] = yy + (Math.random() - 0.5) * 0.15;
+          out[i * 3 + 2] = Math.sin(ang) * rr + (Math.random() - 0.5) * 0.06;
+          continue;
+        }
+
+        const k = pickTier();
+        const t = k / (tiers - 1);               // 0(top) -> 1(bottom)
+
+        // 该层中心 y
+        const yCenter = y0 + (1 - t) * H;
+
+        // 该层最大半径：指数递减（非常关键）
+        let rMax = R0 * Math.pow(1 - t, expFalloff);
+
+        // 做一点“层的波纹”，更像一圈圈枝叶（不会变得规则）
+        const tierWave = 0.88 + 0.12 * Math.sin((k + 1) * 1.7);
+        rMax *= tierWave;
+
+        // 外缘点为主：灯串更像挂在外面
+        const onRim = Math.random() < rimBias;
+
+        let rr;
+        if (onRim) {
+          // 更靠近外缘：用幂次把 rr 推向 rMax
+          rr = rMax * (0.78 + 0.22 * Math.pow(Math.random(), 0.20));
+        } else {
+          // 内部少量填充：避免变薄片，但不能填太满（innerFill 控制）
+          rr = rMax * Math.sqrt(Math.random()) * innerFill;
+        }
+
+        // 角度 + swirl（让每层略错开）
+        const ang = Math.random() * Math.PI * 2 + swirl * k;
+
+        let x = Math.cos(ang) * rr;
+        let z = Math.sin(ang) * rr;
+
+        //  3D 体积分布关键：厚度跟 rr/rMax 相关（越外越厚、越内越薄）
+        const radial01 = Math.min(1, rr / Math.max(0.001, rMax));
+        const depth = outerDepth * Math.pow(radial01, 1.35);
+        z += (Math.random() - 0.5) * depth;
+
+        // y 在“层盘厚度”内抖动（薄盘 + 少量噪声）
+        let y = yCenter + (Math.random() - 0.5) * tierThickness;
+        y += (Math.random() - 0.5) * 0.10;
+
+        // 打散一点点，避免完美圆
+        x += (Math.random() - 0.5) * 0.22;
+        z += (Math.random() - 0.5) * 0.22;
+
+        out[i * 3 + 0] = x;
+        out[i * 3 + 1] = y;
+        out[i * 3 + 2] = z;
+      }
+
+      return out;
+    }
+
+
+
+    function buildScatterTargets(count){
+      const targets = new Float32Array(count * 3);
+      for(let i=0;i<count;i++){
+        // 一个大球壳散开
+        const u = Math.random();
+        const v = Math.random();
+        const theta = u * 2*Math.PI;
+        const phi = Math.acos(2*v - 1);
+        const R = 26 + Math.random()*34;
+        targets[i*3+0] = R * Math.sin(phi)*Math.cos(theta);
+        targets[i*3+1] = R * Math.cos(phi) * 0.75;
+        targets[i*3+2] = R * Math.sin(phi)*Math.sin(theta);
+      }
+      return targets;
+    }
+
+    function buildTreeTargetsLeafLayers(count, opts = {}){
+      const {
+        layers = 14,
+        H = 22.0,
+        R0 = 12.5,
+        y0 = -6.0,
+
+        //  层结构：厚度 + 间隔（关键）
+        diskThickness = 0.10,   // 每层自身“薄”
+        gap = 0.55,             // 层与层之间的“空隙”（越大越分层）
+
+        //  中空：挖掉内部的小圆台（关键）
+        innerHole = 0.55,       // 0~0.8，越大越空（建议 0.45~0.65）
+
+        //  外缘更密：更像树叶边缘
+        rimBias = 0.92,         // 越大越贴外壳
+        swirl = 0.55,
+        droop = 0.65,           // 外缘下垂（叶盘感）
+
+        rough = 0.18,
+
+        trunkRatio = 0.03,
+        trunkR = 0.45
+      } = opts;
+
+      const out = new Float32Array(count * 3);
+
+      // 每层中心 y：等间距 + 显式 gap
+      const layerStep = (H / (layers - 1));
+      const layerY = [];
+      for(let k=0;k<layers;k++){
+        // 从顶到下：y 越小越靠底
+        layerY.push(y0 + (layers-1-k) * layerStep);
+      }
+
+      function rMaxAtLayer(k){
+        const t = k / (layers - 1);        // 0(top) -> 1(bottom)
+        // 底部最大，顶部最小（锥形）
+        let r = R0 * Math.pow(t, 0.95);
+        // 轻微波纹，让每层不那么“圆规画”
+        r *= (0.92 + 0.08 * Math.sin(k * 1.7));
+        return r;
+      }
+
+      // 在 [rInner, rOuter] 的环形区域均匀采样（按面积）
+      function sampleAnnulus(rInner, rOuter){
+        const a = rInner*rInner;
+        const b = rOuter*rOuter;
+        const rr = Math.sqrt(a + (b - a) * Math.random());
+        return rr;
+      }
+
+      for(let i=0;i<count;i++){
+        // 少量主干点，避免中间完全空得假
+        if(Math.random() < trunkRatio){
+          const yy = y0 + Math.random()*H;
+          const ang = Math.random()*Math.PI*2;
+          const rr = trunkR*Math.sqrt(Math.random());
+          out[i*3+0] = Math.cos(ang)*rr + (Math.random()-0.5)*0.05;
+          out[i*3+1] = yy + (Math.random()-0.5)*0.12;
+          out[i*3+2] = Math.sin(ang)*rr + (Math.random()-0.5)*0.05;
+          continue;
+        }
+
+        // 选层：偏向下层（面积大）
+        const kk = Math.min(layers-1, Math.floor(Math.pow(Math.random(), 0.65) * layers));
+        const yCenter = layerY[kk];
+
+        const rOuter = rMaxAtLayer(kk);
+
+        //  形成“挖空”的内圆台：内半径随层变化（上小下大）
+        const t = kk/(layers-1);
+        const rInner = rOuter * (innerHole * (0.65 + 0.35*t)); // 底部更空一点
+
+        // 外缘为主：多数点贴外壳
+        const onRim = Math.random() < rimBias;
+        let rr;
+        if(onRim){
+          rr = rOuter * (0.86 + 0.14*Math.pow(Math.random(), 0.22));
+          rr = Math.max(rr, rInner + 0.02);
+        }else{
+          rr = sampleAnnulus(rInner, rOuter) * 0.90;
+        }
+
+        const ang = Math.random()*Math.PI*2 + swirl*kk;
+
+        let x = Math.cos(ang)*rr;
+        let z = Math.sin(ang)*rr;
+
+        //  层间空隙：把 y 限制在薄层里，并且层与层之间有 gap
+        let y = yCenter + (Math.random()-0.5)*diskThickness;
+
+        // 把点“推向层边缘下垂”（叶盘边缘）
+        const radial01 = (rr - rInner) / Math.max(1e-6, (rOuter - rInner));
+        y -= droop * radial01 * radial01 * (0.18 + 0.12*Math.random());
+
+        // 给一点厚度但别变成团
+        z += (Math.random()-0.5) * (0.25 + 0.45*radial01);
+
+        // rough 打散
+        x += (Math.random()-0.5)*rough;
+        y += (Math.random()-0.5)*rough*0.25;
+        z += (Math.random()-0.5)*rough;
+
+        out[i*3+0]=x;
+        out[i*3+1]=y;
+        out[i*3+2]=z;
+      }
+
+      //  “层间 gap”的体现：整体拉开层距（最直观）
+      // 把每层中心 y 按 gap 拉开：gap 越大层越分明
+      for(let i=0;i<count;i++){
+        const y = out[i*3+1];
+        // 把 y 映射到层 index，然后加入 gap 偏移
+        const u = (y - y0) / H;          // 0..1
+        const k = Math.round(u * (layers-1));
+        out[i*3+1] += (k - (layers-1)/2) * (gap * 0.02); // 0.02 是缩放系数，可调
+      }
+
+      return out;
+    }
+
+    // Shader: per-point size + color, soft sprite
+    const vtx = `
+      attribute float aSize;
+      attribute float aBlink;
+      attribute float aHueJit;
+
+      varying float vBlink;
+      varying float vHueJit;
+      varying float vY01;
+      varying float vRad01;
+
+      uniform float uY0;
+      uniform float uH;
+      uniform float uR0;
+
+      void main(){
+        // 归一化高度 0..1(底->0 顶->1)
+        float y01 = clamp((position.y - uY0) / max(0.0001, uH), 0.0, 1.0);
+        vY01 = y01;
+
+        // 归一化半径(离主干远近 0..1)
+        float r = length(position.xz);
+        vRad01 = clamp(r / max(0.0001, uR0), 0.0, 1.0);
+
+        vBlink = aBlink;
+        vHueJit = aHueJit;
+
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+
+        //  连续大小：底部略大、顶部略小（很轻微就行）
+        float sizeByY = mix(1.15, 0.85, y01);
+        gl_PointSize = aSize * sizeByY * (140.0 / max(1.0, -mv.z));
+
+        gl_Position = projectionMatrix * mv;
+      }
+      `;
+
+    const frg = `
+      uniform sampler2D uTex;
+      uniform float uTime;
+
+      varying float vBlink;
+      varying float vHueJit;
+      varying float vY01;
+      varying float vRad01;
+
+      // HSV -> RGB
+      vec3 hsv2rgb(vec3 c){
+        vec4 K = vec4(1.0, 2.0/3.0, 1.0/3.0, 3.0);
+        vec3 p = abs(fract(c.xxx + K.xyz)*6.0 - K.www);
+        return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+      }
+
+      void main(){
+        vec4 t = texture2D(uTex, gl_PointCoord);
+        float a = t.a;
+
+        //  连续 Hue:随高度平滑变化 + 少量抖动避免色带
+        float hue = 0.33 + 0.55 * vY01 + (vHueJit - 0.5) * 0.06; // 绿色->暖色->偏白
+        hue = fract(hue);
+
+        // 饱和度/明度：外缘略亮（灯串感），内侧略暗（体积感）
+        float sat = mix(0.70, 0.95, smoothstep(0.15, 0.95, vRad01));
+        float val = mix(0.55, 0.98, smoothstep(0.10, 0.90, vRad01));
+
+        vec3 base = hsv2rgb(vec3(hue, sat, val));
+
+        //  轻微闪烁:不炸(alpha 轻动）
+        float blink = 0.90 + 0.10 * sin(uTime * 1.7 + vBlink * 6.2831);
+
+        // 中心亮、边缘淡
+        float glow = smoothstep(0.06, 0.92, t.r);
+
+        gl_FragColor = vec4(base * glow, a * 0.85 * blink);
+      }
+    `;
+
+
+    function makePoints(count, kind){
+      const geom = new THREE.BufferGeometry();
+      const pos  = new Float32Array(count*3);
+      const siz  = new Float32Array(count);
+      const blink= new Float32Array(count);
+      const hueJ = new Float32Array(count);
+
+      //  树粒子排布
+      if(kind === 'lights'){
+        const treeT = buildTreeTargetsFrustumShellLayers(count, {
+          layers: 16,
+          H: 22.0,
+          R0: 12.5,
+          y0: -6.0,
+          gap: 0.35,
+          thickness: 0.10,
+          innerRatio: (kind==='lights') ? 0.62 : 0.45, // 灯更外壳，尘更松
+          rimBias: (kind==='lights') ? 0.92 : 0.75,
+          swirl: 0.55,
+          rough: 0.16,
+          trunkRatio: (kind==='lights') ? 0.02 : 0.01
+        });
+
+      if(!lightsTreeTarget) lightsTreeTarget = treeT;
+
+          for(let i=0;i<count;i++){
+            pos[i*3+0] = treeT[i*3+0];
+            pos[i*3+1] = treeT[i*3+1];
+            pos[i*3+2] = treeT[i*3+2];
+
+            blink[i] = Math.random();
+            hueJ[i]  = Math.random();
+            siz[i]   = 2.2 + Math.random()*3.8;
+          }
+        }
+
+      //  dust：星空（直接用 scatter target，当背景）
+      if(kind === 'dust'){
+        if(!dustStarTarget) dustStarTarget = buildScatterTargets(count);
+
+        for(let i=0;i<count;i++){
+          pos[i*3+0] = dustStarTarget[i*3+0];
+          pos[i*3+1] = dustStarTarget[i*3+1];
+          pos[i*3+2] = dustStarTarget[i*3+2];
+
+          blink[i] = Math.random();
+          hueJ[i]  = Math.random();
+          siz[i]   = 1.0 + Math.random()*2.0;
+        }
+      }
+
+      geom.setAttribute('position', new THREE.BufferAttribute(pos,3));
+      geom.setAttribute('aSize',    new THREE.BufferAttribute(siz,1));
+      geom.setAttribute('aBlink',   new THREE.BufferAttribute(blink,1));
+      geom.setAttribute('aHueJit',  new THREE.BufferAttribute(hueJ,1));
+
+      const mat = new THREE.ShaderMaterial({
+        uniforms:{
+          uTex:{ value: bokehTex },
+          uTime:{ value: 0.0 },
+          uY0:{ value: -6.0 },   // 必须与 buildTreeTargetsBeautiful 的 y0 对齐
+          uH:{ value: 22.0 },
+          uR0:{ value: 12.5 },
+        },
+        vertexShader: vtx,
+        fragmentShader: frg,
+        transparent: true,
+        depthWrite: false,
+        blending: (kind === 'lights') ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+
+      const pts = new THREE.Points(geom, mat);
+      mainGroup.add(pts);
+      return pts;
+    }
+
+    const treeLights = makePoints(TREE_LIGHTS, 'lights');
+    const dust = makePoints(DUST, 'dust');
+
+    // ============ Ornaments targets (Dual-Position System) ============
+    let ornTreeTarget = null;             // Float32Array count*3
+    let ornScatterTarget = null;          // Float32Array count*3
+    let ORN_COUNT = 600;                  // 先定一个数量，后面可按类型拆分
+    let ORNAMENT_STYLE = 0;               // 0/1 切换
+    let ornaments = null;   //  全局唯一装饰物 InstancedMesh
+    let ornCurrent = null;   
+
+
+    // Targets for modes
+    lightsTreeTarget = buildTreeTargetsFrustumShellLayers(TREE_LIGHTS, {
+      layers: 9,            //  层数直接减半
+      H: 22.0,
+      R0: 12.5,
+      y0: -6.0,
+
+      gap: 0.35,            //  层间距明显
+      band: 1.50,           //  每层“叶盘”很厚
+      shell: 0.22,
+
+      innerRatio: 0.68,     //  圆台里减小圆台（中空）
+      rimBias: 0.93,        // 大部分粒子在外缘
+      droop: 1.00,          // 外缘明显下垂（像松针）
+      slope: 0.55,
+      swirl: 0.45,
+      rough: 0.12,
+
+      trunkRatio: 0.01
+    });
+
+    //  旧星辰材质（示例，你可以换成你旧版的 shader）
+    starFoliageMat = new THREE.PointsMaterial({
+      size: 0.18,
+      map: bokehTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      color: 0xaad7ff,
+      opacity: 0.9
+    });
+      window.addEventListener('keydown', (e)=>{
+      if(e.key === 'm' || e.key === 'M'){
+        FOLIAGE_STYLE = 1 - FOLIAGE_STYLE;
+        treeLights.material = (FOLIAGE_STYLE === 0) ? treeLights.material : starFoliageMat;
+      }
+    });
+
+
+
+    rebuildTreeSurfaceProfile();
+    const rotTarget = new THREE.Vector2(0, 0); // x->pitch, y->yaw
+    let autoSpin = 0;   //  自动慢旋转角（yaw 累积
+
+    function clearOrnaments(){
+      if(!ornaments) return;
+
+      mainGroup.remove(ornaments);
+
+      ornaments.geometry?.dispose();
+      if(Array.isArray(ornaments.material)){
+        ornaments.material.forEach(m=>m.dispose());
+      }else{
+        ornaments.material?.dispose();
+      }
+
+      ornaments = null;
+    }
+
+    function createOrnaments(style){
+      clearOrnaments();
+
+      ORNAMENT_STYLE = style;
+      ORN_COUNT = (style === 0) ? 900 : 1400; // 星辰可以多一点
+
+      //  目标点：两种 style 共用同一套 Dual-Position
+      ornScatterTarget = buildScatterTargets(ORN_COUNT);
+      ornTreeTarget = buildTreeTargetsFrustumShellLayers(ORN_COUNT, {
+        layers: 9, H: 22, R0: 12.5, y0: -6,
+        innerRatio: 0.72, rimBias: 0.92, rough: 0.10, trunkRatio: 0.0
+      });
+
+      ornCurrent = new Float32Array(ORN_COUNT * 3);
+      const effectiveMode = (MODE === 'FOCUS') ? 'SCATTER' : MODE;
+      ornCurrent.set(effectiveMode === 'TREE' ? ornTreeTarget : ornScatterTarget);
+
+      // ===== style 0: Gemini / Gold ornaments (InstancedMesh) =====
+      if(style === 0){
+        const geom = new THREE.SphereGeometry(0.22, 18, 18);
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0xffd28a,
+          roughness: 0.35,
+          metalness: 0.65,
+          emissive: new THREE.Color(0x331a00),
+          emissiveIntensity: 0.25
+        });
+
+        ornaments = new THREE.InstancedMesh(geom, mat, ORN_COUNT);
+        ornaments.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mainGroup.add(ornaments);
+
+        for(let i=0;i<ORN_COUNT;i++){
+          const ii=i*3;
+          ornDummy.position.set(ornCurrent[ii], ornCurrent[ii+1], ornCurrent[ii+2]);
+          ornDummy.updateMatrix();
+          ornaments.setMatrixAt(i, ornDummy.matrix);
+        }
+        ornaments.instanceMatrix.needsUpdate = true;
+        return;
+      }
+
+      // ===== style 1: Star ornaments (Points) =====
+      if(style === 1){
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(ornCurrent, 3));
+
+        // 旧星辰材质：你可以换成你旧版本那套 PointsMaterial/ShaderMaterial
+        const mat = new THREE.PointsMaterial({
+          size: 0.22,
+          map: bokehTex,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          color: 0xffffff,
+          opacity: 0.95
+        });
+
+        ornaments = new THREE.Points(geom, mat);
+        mainGroup.add(ornaments);
+        return;
+      }
+    }
+
+    const _m = new THREE.Matrix4();
+    const _p = new THREE.Vector3();
+    const _q = new THREE.Quaternion();
+    const _s = new THREE.Vector3(1,1,1);
+
+    function setOrnamentsToModeInstant(mode){
+      if(!ornaments) return;
+      const T = (mode === 'TREE') ? ornTreeTarget : ornScatterTarget;
+      for(let i=0;i<ORN_COUNT;i++){
+        const ii=i*3;
+        _p.set(T[ii], T[ii+1], T[ii+2]);
+        _q.set(0,0,0,1);
+        _s.set(1,1,1);
+        _m.compose(_p,_q,_s);
+        ornaments.setMatrixAt(i,_m);
+      }
+      ornaments.instanceMatrix.needsUpdate = true;
+    }
+
+    // 目标坐标（Dual Position）
+    let ornChaosTarget = null;   // scatter/chaos
+
+
+    const dummy = new THREE.Object3D();
+
+    function updateOrnaments(dt){
+      if(!ornaments) return;
+
+      const a = 1.0 - Math.pow(0.001, dt);
+      const effectiveMode = (MODE === 'FOCUS') ? 'SCATTER' : MODE;
+
+      const target = (effectiveMode === 'TREE') ? ornTreeTarget : ornChaosTarget;
+      const n = ornaments.count;
+
+      for(let i=0;i<n;i++){
+        const ii = i*3;
+
+        dummy.position.set(ornCurrent[ii+0], ornCurrent[ii+1], ornCurrent[ii+2]);
+        dummy.updateMatrix();
+        ornaments.setMatrixAt(i, dummy.matrix);
+      }
+
+      ornaments.instanceMatrix.needsUpdate = true;
+    }
+
+
+    // --------------------------
+    // Tree surface profile (由真实粒子目标点反推“树表面”)
+    // --------------------------
+
+    function rebuildTreeSurfaceProfile(){
+      if(!lightsTreeTarget) return;
+
+      let yMin = Infinity, yMax = -Infinity;
+      for(let i=0;i<TREE_LIGHTS;i++){
+        const ii=i*3;
+        const y = lightsTreeTarget[ii+1];
+        if(y<yMin) yMin=y;
+        if(y>yMax) yMax=y;
+      }
+
+      const maxR = new Float32Array(SURF_BINS);
+      for(let b=0;b<SURF_BINS;b++) maxR[b]=0;
+
+      const span = Math.max(1e-6, yMax - yMin);
+      for(let i=0;i<TREE_LIGHTS;i++){
+        const ii=i*3;
+        const x = lightsTreeTarget[ii+0];
+        const y = lightsTreeTarget[ii+1];
+        const z = lightsTreeTarget[ii+2];
+        const r = Math.hypot(x,z);
+
+        let bi = Math.floor(((y - yMin) / span) * (SURF_BINS-1));
+        bi = Math.max(0, Math.min(SURF_BINS-1, bi));
+        if(r > maxR[bi]) maxR[bi] = r;
+      }
+
+      // 小平滑一下，避免某些 bin 很尖导致照片“跳”
+      for(let k=1;k<SURF_BINS-1;k++){
+        maxR[k] = Math.max(maxR[k], (maxR[k-1]+maxR[k]+maxR[k+1])/3);
+      }
+
+      surf = { yMin, yMax, maxR };
+    }
+
+    function surfaceRadiusAtY(y){
+      const span = Math.max(1e-6, surf.yMax - surf.yMin);
+      let t = (y - surf.yMin) / span;
+      t = Math.max(0, Math.min(1, t));
+      const bi = Math.round(t * (SURF_BINS-1));
+      return surf.maxR[bi] || 0;
+    }
+
+    // --------------------------
+    // Memories (photo planes)
+    // --------------------------
+    const memories = new THREE.Group();
+    mainGroup.add(memories);
+
+// --------------------------
+// Focus / Mode State (SINGLE SOURCE OF TRUTH)
+// --------------------------
+    let MODE = 'TREE';            // TREE | SCATTER | FOCUS
+    let modeLastChange = 0;
+    const modeMinDwellMs = 800;
+
+    let focusIndex = -1;
+    let focused = null;
+
+
+    // 统一树参数（跟粒子树一致）
+    const TREE = { H: 22.0, R: 12.5, y0: -6.0 };
+
+    // Focus 相机回正位姿（只定义一次）
+    const focusCamPos = new THREE.Vector3(0, 6.2, 26.0);
+    const focusTarget = new THREE.Vector3(0, 6.0, 0);
+
+    function photosList(){
+      return memories.children.filter(m => m.userData.type === 'PHOTO');
+    }
+
+    function enterFocusFromStart(){
+      const photos = memories.children.filter(m => m.userData.type === 'PHOTO');
+      if(photos.length === 0) return;
+
+      focusIndex = 0;
+      focused = photos[0];
+      MODE = 'FOCUS'; // 直接进 focus
+      modeLastChange = performance.now();
+    }
+
+    function snapCameraToDefault(){
+      camera.position.copy(defaultCamPos);
+      controls.target.copy(defaultTarget);
+      controls.update();
+    }
+
+    function setModeSafe(m){
+      const now = performance.now();
+      if(MODE === m) return;
+      if(now - modeLastChange < modeMinDwellMs) return;
+
+      // 离开 focus 就重置顺序
+      if(MODE === 'FOCUS' && m !== 'FOCUS'){
+        exitFocusAndReset();
+      }
+
+      MODE = m;
+      modeLastChange = now;
+
+      if(m === 'FOCUS'){
+        enterFocusFromStart();
+      }else {
+        // ✅ TREE / SCATTER 都回正一次
+        snapCameraToDefault();
+      }
+    }
+
+    // Buttons（只绑定一次！）
+    btnScatter.onclick = ()=>setModeSafe('SCATTER');
+    btnTree.onclick    = ()=>setModeSafe('TREE');
+    btnFocus.onclick   = ()=>{
+      if(photosList().length === 0) return;
+      setModeSafe('FOCUS');
+    };
+    btnOrn.onclick = ()=>{
+      ORNAMENT_STYLE = (ORNAMENT_STYLE + 1) % 2;
+      clearOrnaments();
+      createOrnaments(ORNAMENT_STYLE);
+    };
+
+
+
+    function exitFocusAndReset(){
+      focused = null;
+      focusIndex = -1;
+
+      // 所有照片回家
+      for(const m of memories.children){
+        if(m.userData.type !== 'PHOTO') continue;
+        if(m.userData.homePos){
+          m.position.copy(m.userData.homePos);
+          m.quaternion.copy(m.userData.homeQuat);
+          m.scale.copy(m.userData.homeScale);
+        }
+      }
+    }
+
+
+    // ====== Tree shape helper  ======
+    function treeOuterRadiusAtY(y){
+      // y ∈ [TREE.y0, TREE.y0 + TREE.H]
+      const t = THREE.MathUtils.clamp(
+        (y - TREE.y0) / TREE.H,
+        0,
+        1
+      ); // 0(top) → 1(bottom)
+
+      // 与 buildTreeTargetsBeautiful 对齐的指数衰减
+      const expFalloff = 1.85;
+      let r = TREE.R * Math.pow(1 - t, expFalloff);
+
+      // 模拟“层盘起伏”（wobble）
+      const wobble = 0.88 + 0.12 * Math.sin(t * 8.0);
+      r *= wobble;
+
+      return r;
+    }
+
+
+    // --------------------------
+    // Focus / Mode State (ONLY ONE COPY)
+    // --------------------------
+
+    function makeDefaultMemoryTexture(){
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // 背景柔和渐变
+      const g = ctx.createLinearGradient(0,0,512,512);
+      g.addColorStop(0,'#1a1c2a');
+      g.addColorStop(1,'#0b0c12');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,512,512);
+
+      // 星点
+      for(let i=0;i<700;i++){
+        const x = Math.random()*512;
+        const y = Math.random()*512;
+        const a = Math.random()*0.6;
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+        ctx.fillRect(x,y,1,1);
+      }
+
+      // 文本
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,220,170,0.95)';
+      ctx.font = 'bold 46px "Times New Roman", serif';
+      ctx.fillText('JOYEUX NOËL', 256, 250);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '24px "Times New Roman", serif';
+      ctx.fillText('pinch to focus', 256, 292);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    function layoutMemoryOnTree(mesh, idx){
+      const n = Math.max(1, memories.children.length);
+
+      // 高度分布：从 y0+2 到 y0+H-2（避开最尖和最底）
+      const y = TREE.y0 + 2.0 + (TREE.H - 4.0) * (idx / Math.max(1, n-1));
+
+      // 半径：贴在“外层”附近 + 一点浮动
+      // 真实表面半径 + 外扩 margin（保证在表面外）
+      const margin = 0.9; // 0.6~1.4 之间你自己调：越大越“挂在外面”
+      const rSurf = surfaceRadiusAtY(y);
+      const r = rSurf + margin + Math.random()*0.25;
+
+      // 环绕角度：按顺序均匀分布，带一点随机
+      const ang = idx * (Math.PI * 2 / Math.max(6, n)) + (Math.random()-0.5)*0.15;
+
+      // 先放位置
+      mesh.position.set(Math.cos(ang)*r, y, Math.sin(ang)*r);
+
+      // 朝向：面向外侧（从中心指向它的位置）
+      const outward = mesh.position.clone().setY(y).normalize();
+      mesh.lookAt(outward.multiplyScalar(10).setY(y)); // 看向“外侧远方”
+
+
+      // 朝外 & 稍微朝向相机方向（避免完全侧面）
+      mesh.lookAt(0, y, 0);
+      mesh.rotateY(Math.PI); // 翻到外面
+      mesh.rotateY((Math.random()-0.5)*0.25);
+
+      // “缩小但不能太小”
+      mesh.scale.set(0.75, 0.75, 0.75);
+
+      // 记住“家”的位姿（local，因在 mainGroup 里）
+      mesh.userData.homePos = mesh.position.clone();
+      mesh.userData.homeQuat = mesh.quaternion.clone();
+      mesh.userData.homeScale = mesh.scale.clone();
+    }
+
+    function relayoutAllMemories(){
+      const kids = memories.children.filter(m => m.userData.type === 'PHOTO');
+      kids.forEach((m, i) => layoutMemoryOnTree(m, i));
+    }
+
+
+    // default memory
+    // const defaultMem = addMemoryTexture(makeDefaultMemoryTexture());
+
+    btnAdd.onclick = ()=>fileInput.click();
+    fileInput.addEventListener('change', async (e)=>{
+
+      const MAX_PHOTOS = 10;
+      const existing = memories.children.filter(m => m.userData.type === 'PHOTO').length;
+      let remaining = MAX_PHOTOS - existing;
+      if(remaining <= 0){
+        console.log(`最多只能添加 ${MAX_PHOTOS} 张图片`);
+        fileInput.value = '';
+        return;
+      }
+      const files = [...e.target.files].slice(0, remaining);
+      for(const f of files){
+        const url = await new Promise((res, rej)=>{
+          const fr = new FileReader();
+          fr.onload = ()=>res(fr.result);
+          fr.onerror = rej;
+          fr.readAsDataURL(f);
+        });
+        const img = new Image();
+        await new Promise((res, rej)=>{
+          img.onload = res;
+          img.onerror = rej;
+          img.src = url;
+        });
+        const tex = new THREE.Texture(img);
+        tex.needsUpdate = true;
+        addMemoryTexture(tex);
+      }
+      fileInput.value = '';
+    });
+
+
+    function addMemoryTexture(tex){
+
+
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.needsUpdate = true;
+
+      // 不要太大：2.6~3.2 之间比较舒服
+      const geo = new THREE.PlaneGeometry(3.0, 3.0);
+
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.18,
+        roughness: 0.85,
+        metalness: 0.0,
+        transparent: true,
+        side: THREE.DoubleSide,   //  双面可见，避免“背面消失像替换”
+        depthWrite: false         //  透明面片更稳定（不会互相遮挡怪）
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.type = 'PHOTO';
+      memories.add(mesh);
+
+      relayoutAllMemories(); //  每次添加重新排布一遍（按添加顺序）
+
+      return mesh;
+    }
+
+
+
+    // Focus behavior
+    // let focused = defaultMem;
+
+    function focusOn(mesh){
+        if(!mesh) return;
+        focused = mesh;
+        setModeSafe('FOCUS');
+    }
+
+    // --------------------------
+    // MediaPipe Hands (OFFLINE)
+    // --------------------------
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+    let isPinching = false;
+    let lastPinchTime = 0;
+
+    let manualUntil = 0;      //  updateHands / animate 都会用到
+    let pinchLatched = false; //  给 pinch 去抖锁
+
+    async function initCamera(){
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480, facingMode:'user' },
+        audio: false
+      });
+      camVideo.srcObject = stream;
+      await camVideo.play();
+    }
+
+    async function initHands(){
+      // 关键：全部走本地 wasm 和本地 task 文件
+      const resolver = await FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
+
+      handLandmarker = await HandLandmarker.createFromOptions(resolver, {
+        baseOptions: {
+          modelAssetPath: './vendor/mediapipe/wasm/hand_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numHands: 1
+      });
+
+      log('[boot] MediaPipe hand_landmarker loaded (offline).');
+    }
+
+
+    function dist2(a,b){
+    const dx=a.x-b.x, dy=a.y-b.y, dz=(a.z||0)-(b.z||0);
+    return Math.sqrt(dx*dx+dy*dy+dz*dz);
+    }
+
+    // 判断某根手指是否“伸直”：tip 到 wrist 的距离明显大于 pip 到 wrist
+    function fingerExtended(lm, tip, pip){
+    const wrist = lm[0];
+    const dTip = dist2(lm[tip], wrist);
+    const dPip = dist2(lm[pip], wrist);
+    return (dTip - dPip) > 0.035; // 阈值可微调：0.03~0.05
+    }
+
+    function countExtendedFingers(lm){
+    // 拇指单独用 tip(4)-ip(3) 的方式，其他用 tip-pip
+    let cnt = 0;
+
+    // Thumb: 4 tip, 3 ip
+    {
+        const wrist = lm[0];
+        const dTip = dist2(lm[4], wrist);
+        const dIp  = dist2(lm[3], wrist);
+        if((dTip - dIp) > 0.025) cnt++;
+    }
+    // Index: 8 tip, 6 pip
+    if(fingerExtended(lm, 8, 6)) cnt++;
+    // Middle: 12 tip, 10 pip
+    if(fingerExtended(lm, 12, 10)) cnt++;
+    // Ring: 16 tip, 14 pip
+    if(fingerExtended(lm, 16, 14)) cnt++;
+    // Pinky: 20 tip, 18 pip
+    if(fingerExtended(lm, 20, 18)) cnt++;
+
+    return cnt; // 0~5
+    }
+
+    function isOpenPalm(lm){
+    // 张开：至少 4 根手指伸直
+    return countExtendedFingers(lm) >= 4;
+    }
+
+    function isFist(lm){
+    // 握拳：伸直手指 <= 1，并且指尖都靠近掌心
+      const ext = countExtendedFingers(lm);
+      if(ext > 1) return false;
+
+      const palm = lm[9]; // 中指掌根附近点
+      const tips = [4,8,12,16,20];
+      let closeCnt = 0;
+      for(const t of tips){
+          if(dist2(lm[t], palm) < 0.10) closeCnt++; // 越小越“握紧”
+      }
+      return closeCnt >= 4;
+    }
+
+
+
+    function pinchFromLandmarks(landmarks){
+      // thumb tip = 4, index tip = 8
+      const a = landmarks[4];
+      const b = landmarks[8];
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const dz = (a.z || 0) - (b.z || 0);
+      const d = Math.sqrt(dx*dx + dy*dy + dz*dz);
+      return d < 0.05; // 阈值：偏“稳”，不容易误触
+    }
+
+    function chooseFocusTarget(){
+      // 简单策略：选一个“正对相机”的照片（也就是离 camera 前方最近的）
+      let best = null;
+      let bestScore = -Infinity;
+      let focusIndex = -1;
+      // let focused = null;
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+
+      for(const m of memories.children){
+        if(m.userData.type !== 'PHOTO') continue;
+        const to = m.position.clone().sub(camera.position).normalize();
+        const score = camDir.dot(to) * -1; // 越接近相机前方越大（这里取 -1 让方向对齐）
+        if(score > bestScore){
+          bestScore = score;
+          best = m;
+        }
+      }
+    //   return best || defaultMem;
+        return best || null;
+    }
+
+    let stableOpen = 0;
+    let stableFist = 0;
+    let stablePinch = 0;
+
+
+    function updateHands(){
+      const now = performance.now();
+      if (now < manualUntil) return;
+
+      if(!handLandmarker || camVideo.readyState < 2) return;
+
+      const t = camVideo.currentTime;
+      if(t === lastVideoTime) return;
+      lastVideoTime = t;
+
+      const res = handLandmarker.detectForVideo(camVideo, performance.now());
+      const lm = res?.landmarks?.[0];
+      if(!lm){
+          stableOpen = stableFist = stablePinch = 0;
+          isPinching = false;
+          return;
+      }
+
+      // 用掌心点(9) 控制旋转目标
+      const cx = lm[9].x; // 0..1
+      const cy = lm[9].y; // 0..1
+      const nx = (cx - 0.5) * 2; // -1..1
+      const ny = (cy - 0.5) * 2;
+
+      rotTarget.x = ny * 0.28; // pitch（上下）
+      rotTarget.y = nx * 0.70; // yaw（左右）
+
+      const pinch = pinchFromLandmarks(lm);
+      const open  = isOpenPalm(lm);
+      const fist  = isFist(lm);
+
+      // 稳定计数：连续多帧满足才触发（避免抖动）
+      stablePinch = pinch ? Math.min(10, stablePinch+1) : Math.max(0, stablePinch-1);
+      stableOpen  = open  ? Math.min(10, stableOpen+1)  : Math.max(0, stableOpen-1);
+      stableFist  = fist  ? Math.min(10, stableFist+1)  : Math.max(0, stableFist-1);
+
+      // 优先级：pinch > open > fist
+      // pinch 上升沿触发：从未捏 -> 捏住 才触发
+      if(photosList().length > 0){
+        if(stablePinch >= 6 && !pinchLatched){
+          pinchLatched = true;
+
+          if(MODE !== 'FOCUS'){
+            setModeSafe('FOCUS');
+          }else{
+            const photos = photosList();
+            focusIndex = (focusIndex + 1) % photos.length;
+            focused = photos[focusIndex];
+          }
+          return;
+        }
+
+        // 松开到足够“非捏合”才解锁
+        if(stablePinch <= 2){
+          pinchLatched = false;
+        }
+      }
+
+
+
+    // 张开手 -> Scatter
+    if(stableOpen >= 8){
+        setModeSafe('SCATTER');
+        return;
+    }
+
+    // 握拳 -> Tree
+    if(stableFist >= 8){
+        setModeSafe('TREE');
+        return;
+    }
+
+    console.log('ext=', countExtendedFingers(lm), 'open=', open, 'fist=', fist, 'pinch=', pinch);
+
+    }
+
+
+    function focusNext(){
+      const photos = memories.children.filter(m => m.userData.type === 'PHOTO');
+      if(photos.length === 0) return;
+
+      focusIndex = (focusIndex + 1) % photos.length;
+      focusOn(photos[focusIndex]);
+    }
+
+    function unfocus(){
+      focused = null;
+      setModeSafe('TREE');
+    }
+
+
+    // --------------------------
+    // Animation / modes
+    // --------------------------
+    const tmp = new THREE.Vector3();
+    const clock = new THREE.Clock();
+
+    function lerp3(arr, i, x,y,z, a){
+      arr[i]   = arr[i]   + (x - arr[i]) * a;
+      arr[i+1] = arr[i+1] + (y - arr[i+1]) * a;
+      arr[i+2] = arr[i+2] + (z - arr[i+2]) * a;
+    }
+
+
+    controls.addEventListener('start', () => {
+      manualUntil = performance.now() + 2500;
+    });
+    controls.addEventListener('end', () => {
+      manualUntil = performance.now() + 1500;
+    });
+
+
+    function animate(){
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.033, clock.getDelta());
+        const time = clock.elapsedTime;
+
+        updateHands();
+        controls.update();
+
+        const effectiveMode = (MODE === 'FOCUS') ? 'SCATTER' : MODE;
+        const a = 1.0 - Math.pow(0.001, dt); // frame-rate independent smoothing
+
+        // subtle breathing
+        // 自动慢旋转（更“活”）
+        autoSpin += dt * 0.18;
+
+        // 非 FOCUS：整棵树（粒子+照片）一起旋转
+        const now = performance.now();
+        if (MODE !== 'FOCUS') {
+        if (now >= manualUntil) {
+          const targetPitch = rotTarget.x;
+          const targetYaw   = rotTarget.y + autoSpin;
+
+          //  树本体旋转（你缺的就是这两行）
+          mainGroup.rotation.x = THREE.MathUtils.lerp(mainGroup.rotation.x, targetPitch, 0.06);
+          mainGroup.rotation.y = THREE.MathUtils.lerp(mainGroup.rotation.y, targetYaw,   0.06);
+
+          // dust 轻微摆动
+          dust.rotation.y = THREE.MathUtils.lerp(
+            dust.rotation.y,
+            Math.sin(time * 0.25) * 0.15,
+            0.02
+          );
+        } else {
+          // 手动拖动后短暂停一下（别立刻抢控制）
+          dust.rotation.y = THREE.MathUtils.lerp(dust.rotation.y, 0.0, 0.03);
+        }
+      } else {
+        // FOCUS：让树慢慢停住（可选）
+        mainGroup.rotation.x = THREE.MathUtils.lerp(mainGroup.rotation.x, 0.0, 0.05);
+        mainGroup.rotation.y = THREE.MathUtils.lerp(mainGroup.rotation.y, 0.0, 0.05);
+        dust.rotation.y = THREE.MathUtils.lerp(dust.rotation.y, 0.0, 0.03);
+      }
+
+    //  ornaments: Dual-Position lerp (works for InstancedMesh + Points)
+    if(ornaments && ornTreeTarget && ornScatterTarget && ornCurrent){
+      const effectiveMode = (MODE === 'FOCUS') ? 'SCATTER' : MODE;
+      const target = (effectiveMode === 'TREE') ? ornTreeTarget : ornScatterTarget;
+
+      // 插值速度：TREE 更快归位，SCATTER 慢一点更丝滑
+      const k = (effectiveMode === 'TREE') ? (0.22*a) : (0.14*a);
+
+      for(let i=0;i<ORN_COUNT;i++){
+        const ii=i*3;
+        ornCurrent[ii]   += (target[ii]   - ornCurrent[ii])   * k;
+        ornCurrent[ii+1] += (target[ii+1] - ornCurrent[ii+1]) * k;
+        ornCurrent[ii+2] += (target[ii+2] - ornCurrent[ii+2]) * k;
+      }
+
+      // 写回渲染对象
+      if(ornaments.isInstancedMesh){
+        for(let i=0;i<ORN_COUNT;i++){
+          const ii=i*3;
+          _p.set(ornCurrent[ii], ornCurrent[ii+1], ornCurrent[ii+2]);
+          _q.set(0,0,0,1);
+          _s.set(1,1,1);
+          _m.compose(_p,_q,_s);
+          ornaments.setMatrixAt(i,_m);
+        }
+        ornaments.instanceMatrix.needsUpdate = true;
+      }else if(ornaments.isPoints){
+        ornaments.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+      // modes
+      if(!lightsTreeTarget) { composer.render(); return; }
+      const pos = treeLights.geometry.attributes.position.array;
+      // lights positions
+      {
+        for(let i=0;i<TREE_LIGHTS;i++){
+          const ii = i*3;
+
+        if(effectiveMode === 'TREE'){
+          lerp3(pos, ii, lightsTreeTarget[ii], lightsTreeTarget[ii+1], lightsTreeTarget[ii+2], 0.22*a);
+        }else{
+          lerp3(pos, ii, lightsScatterTarget[ii], lightsScatterTarget[ii+1], lightsScatterTarget[ii+2], 0.18*a);
+        }
+
+        }
+        treeLights.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // dust positions
+      {
+        const pos = dust.geometry.attributes.position.array;
+        for(let i=0;i<DUST;i++){
+          const ii=i*3;
+          // 永远 lerp 回星空 target（再叠一点点飘动）
+          lerp3(pos, ii, dustStarTarget[ii], dustStarTarget[ii+1], dustStarTarget[ii+2], 0.06*a);
+          pos[ii+0] += Math.sin(time*0.15 + i)*0.0008;
+          pos[ii+1] += Math.cos(time*0.12 + i)*0.0007;
+          pos[ii+2] += Math.sin(time*0.10 + i)*0.0008;
+        }
+        dust.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // focus photo
+      if(MODE === 'FOCUS' && focused){
+        // 相机回正
+        camera.position.lerp(focusCamPos, 0.10*a);
+        controls.target.lerp(focusTarget, 0.10*a);
+
+        // 把图片放到相机正前方（世界坐标）
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+
+        const worldTarget = camera.position.clone().add(dir.multiplyScalar(12.0));
+        worldTarget.y = focusTarget.y;
+
+        // 转为 mainGroup 的 local 坐标
+        const localTarget = mainGroup.worldToLocal(worldTarget.clone());
+
+        focused.position.lerp(localTarget, 0.14*a);
+        focused.scale.lerp(tmp.set(1.25, 1.25, 1.0), 0.14*a);
+        focused.lookAt(camera.position);
+
+        // 其他照片回家并缩小
+        for(const m of photosList()){
+          if(m === focused) continue;
+          if(m.userData.homePos){
+            m.position.lerp(m.userData.homePos, 0.10*a);
+            m.quaternion.slerp(m.userData.homeQuat, 0.10*a);
+            m.scale.lerp(tmp.set(0.70,0.70,1.0), 0.10*a);
+          }
+        }
+      }else{
+        // 非 focus：全部回家
+        for(const m of photosList()){
+          if(m.userData.homePos){
+            m.position.lerp(m.userData.homePos, 0.12*a);
+            m.quaternion.slerp(m.userData.homeQuat, 0.12*a);
+            m.scale.lerp(m.userData.homeScale || tmp.set(0.75,0.75,1.0), 0.12*a);
+          }
+        }
+      }
+
+      // camera subtle drift
+      composer.render();
+    }
+
+    // --------------------------
+    // Boot sequence
+    // --------------------------
+    (async ()=>{
+      try{
+        log('[boot] init camera...');
+        await initCamera();
+
+        log('[boot] init hands (offline)...');
+        await initHands();
+
+        log('[boot] build TREE targets from image...');
+        lightsTreeTarget = buildTreeTargetsFrustumShellLayers(TREE_LIGHTS, {
+          layers: 9,            //  层数直接减半
+          H: 22.0,
+          R0: 12.5,
+          y0: -6.0,
+
+          gap: 0.35,            //  层间距明显
+          band: 1.50,           //  每层“叶盘”很厚
+          shell: 0.22,
+
+          innerRatio: 0.68,     //  圆台里减小圆台（中空）
+          rimBias: 0.93,        //  大部分粒子在外缘
+
+          droop: 1.00,          //  外缘明显下垂（像松针）
+          slope: 0.55,
+          swirl: 0.45,
+          rough: 0.12,
+
+          trunkRatio: 0.01
+        });
+        rebuildTreeSurfaceProfile();
+        createOrnaments(ORNAMENT_STYLE);
+        log('[boot] tree targets ready.');
+        document.getElementById('loader').style.display = 'none';
+        animate();
+        
+      }catch(err){
+        console.error(err);
+        log('[boot] failed: ' + (err?.message || err));
+        // 即使手势失败也让场景跑起来
+        document.getElementById('loader').style.display = 'none';
+        animate();
+      }
+    })();
+  </script>
+</body>
+</html>
