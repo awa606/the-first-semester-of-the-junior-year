@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>布隆过滤器：假阳性博弈实验室 (修复版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chart-bar { transition: height 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .bar-label { font-size: 10px; font-weight: bold; transform: translateY(-20px); text-align: center; width: 100%; }
+    </style>
+</head>
+<body class="bg-slate-50 p-6">
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-slate-800">2. 核心权衡：假阳性博弈 (数据增强版)</h1>
+            <p class="text-slate-600 italic">观察参数如何影响误判率。即使是 2.8% 也是算法设计的成功！</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 控制台 -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <h3 class="font-bold text-slate-700 mb-6 uppercase text-xs">⚙️ 实时参数</h3>
+                <div class="space-y-6">
+                    <div>
+                        <label class="text-xs text-slate-500">位阵列大小 (m): <span id="val-m" class="font-mono font-bold text-blue-600">2600</span></label>
+                        <input type="range" id="input-m" min="500" max="5000" value="2600" class="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-500">哈希函数 (k): <span id="val-k" class="font-mono font-bold text-purple-600">7</span></label>
+                        <input type="range" id="input-k" min="1" max="20" value="7" class="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-500">元素数量 (n): <span id="val-n" class="font-mono font-bold text-orange-600">343</span></label>
+                        <input type="range" id="input-n" min="10" max="1000" value="343" class="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                </div>
+                <div class="mt-8 p-4 bg-slate-900 rounded-xl">
+                    <p class="text-[10px] text-slate-400 uppercase">当前假阳性率 (P)</p>
+                    <p id="result-p" class="text-3xl font-mono font-bold text-emerald-400">0.00%</p>
+                </div>
+            </div>
+
+            <!-- 可视化看板 (修复后的区域) -->
+            <div class="lg:col-span-2 bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+                <h3 class="font-bold text-slate-700 mb-8 uppercase text-xs">📊 概率分布对比 (Probability Distribution)</h3>
+                
+                <div class="flex items-end gap-12 h-64 border-b border-slate-100 pb-2 px-10">
+                    <!-- 柱状图 1: 当前配置 -->
+                    <div class="flex-1 relative group h-full flex items-end">
+                        <div id="bar-p" class="chart-bar w-full bg-gradient-to-t from-blue-600 to-blue-400 rounded-t-lg shadow-lg">
+                            <div id="label-p" class="bar-label text-blue-600">0%</div>
+                        </div>
+                        <div class="absolute -bottom-8 w-full text-center text-xs font-bold text-slate-500">当前配置</div>
+                    </div>
+
+                    <!-- 柱状图 2: 最优配置对比 (教学用) -->
+                    <div class="flex-1 relative group h-full flex items-end">
+                        <div id="bar-opt" class="chart-bar w-full bg-gradient-to-t from-emerald-500 to-emerald-300 rounded-t-lg shadow-lg opacity-40">
+                            <div id="label-opt" class="bar-label text-emerald-600">0%</div>
+                        </div>
+                        <div class="absolute -bottom-8 w-full text-center text-xs font-bold text-slate-500">最优 k 下 (对比)</div>
+                    </div>
+                </div>
+
+                <div class="mt-16 text-sm text-slate-500 bg-slate-50 p-4 rounded-lg">
+                    <p>💡 <b>专家提示：</b> 在当前参数下，最优的哈希函数数量应该是 <span id="opt-k-hint" class="font-bold text-emerald-600">?</span> 个。你可以通过调整控制台中的 <b>k</b> 来观察蓝色柱子是否能降得比绿色柱子更低。</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function update() {
+            const m = parseInt(document.getElementById('input-m').value);
+            const k = parseInt(document.getElementById('input-k').value);
+            const n = parseInt(document.getElementById('input-n').value);
+
+            document.getElementById('val-m').innerText = m;
+            document.getElementById('val-k').innerText = k;
+            document.getElementById('val-n').innerText = n;
+
+            // 1. 计算当前 P
+            const p = Math.pow(1 - Math.exp((-k * n) / m), k);
+            const pPct = (p * 100).toFixed(2);
+
+            // 2. 计算最优 k 及其对应的 P_min (k = m/n * ln2)
+            const optK = Math.round((m / n) * Math.log(2));
+            const pOpt = Math.pow(1 - Math.exp((-optK * n) / m), optK);
+            const pOptPct = (pOpt * 100).toFixed(2);
+
+            // 更新 UI
+            document.getElementById('result-p').innerText = pPct + '%';
+            document.getElementById('opt-k-hint').innerText = optK;
+
+            // 更新柱状图高度 (保证至少有 4 像素高度，防止看不见)
+            document.getElementById('bar-p').style.height = Math.max(p * 100, 2) + '%';
+            document.getElementById('label-p').innerText = pPct + '%';
+            
+            document.getElementById('bar-opt').style.height = Math.max(pOpt * 100, 2) + '%';
+            document.getElementById('label-opt').innerText = pOptPct + '%';
+
+            // 颜色警告
+            document.getElementById('bar-p').style.filter = p > 0.1 ? 'hue-rotate(-50deg)' : 'none';
+        }
+
+        ['m', 'k', 'n'].forEach(id => document.getElementById('input-' + id).addEventListener('input', update));
+        update();
+    </script>
+</body>
+</html>

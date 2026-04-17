@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>子任务1：滑动窗口与双指针 · 用户兴趣跟踪器</title>
+  <style>
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #f5f7fa;
+      margin: 0;
+      padding: 20px;
+      color: #333;
+    }
+    h1 {
+      text-align: center;
+      color: #1f4e5f;
+      margin-bottom: 10px;
+    }
+    h2 {
+      color: #1f4e5f;
+      margin: 10px 0;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .section {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      background: #1f4e5f;
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .small {
+      font-size: 13px;
+      color: #666;
+    }
+    .flex {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .half {
+      flex: 1;
+      min-width: 280px;
+    }
+    .timeline {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .video-card {
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #ecf0f1;
+      cursor: pointer;
+      transition: 0.2s;
+      font-size: 13px;
+    }
+    .video-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    .video-card.active {
+      background: #1abc9c;
+      color: #fff;
+    }
+    .video-tag {
+      font-size: 11px;
+      background: rgba(0,0,0,0.05);
+      padding: 1px 5px;
+      border-radius: 999px;
+      margin-left: 4px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ecf0f1;
+      font-size: 13px;
+      margin: 2px 4px 2px 0;
+    }
+    .pill-strong {
+      background: #1abc9c;
+      color: #fff;
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: none;
+      background: #1f4e5f;
+      color: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      transition: 0.2s;
+    }
+    button:hover {
+      background: #163743;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    input[type="number"] {
+      width: 60px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 13px;
+    }
+    .window-bar {
+      display: flex;
+      gap: 4px;
+      margin-top: 10px;
+    }
+    .window-item {
+      flex: 1;
+      min-width: 80px;
+      border-radius: 8px;
+      padding: 6px 8px;
+      text-align: center;
+      font-size: 12px;
+      background: #f0f4f8;
+      border: 1px solid #d0dde8;
+      position: relative;
+    }
+    .window-item.current {
+      border: 2px solid #1abc9c;
+      background: #e8fcf7;
+    }
+    .window-label {
+      position: absolute;
+      top: -16px;
+      left: 6px;
+      font-size: 11px;
+      color: #999;
+    }
+    .pointer-label {
+      font-size: 11px;
+      color: #e67e22;
+      margin-top: 2px;
+    }
+    .log-box {
+      font-family: "Consolas", monospace;
+      font-size: 12px;
+      background: #111827;
+      color: #e5e7eb;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-line;
+    }
+    .highlight {
+      color: #fbbf24;
+    }
+    .metric-box {
+      background: #f9fafb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-top: 10px;
+      border: 1px dashed #d1d5db;
+    }
+    .metric-box span.value {
+      font-weight: bold;
+      color: #1f4e5f;
+    }
+    .example-array {
+      font-family: "Consolas", monospace;
+      font-size: 13px;
+      background: #f0f4f8;
+      padding: 8px;
+      border-radius: 6px;
+      margin-top: 5px;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>子任务 1 · 滑动窗口与双指针 · 用户兴趣跟踪器</h1>
+
+  <!-- 0. 课程目标 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="badge">STEP 0</div>
+      <h2>这节课要搞懂什么？</h2>
+    </div>
+    <p class="small">
+      用一个真实场景来理解两个算法套路：<b>滑动窗口</b> 和 <b>双指针</b>。  
+      看懂之后，学生应该能回答三个问题：
+    </p>
+    <ul class="small">
+      <li>什么是“最近一段时间的兴趣”？为什么要用滑动窗口来算？</li>
+      <li>什么是“双指针”？它怎么帮我们在长视频序列里找“最长连续匹配片段”？</li>
+      <li>这两种写法的时间 / 空间复杂度各是多少，为什么快？</li>
+    </ul>
+  </div>
+
+  <!-- 1. 场景介绍 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="badge">STEP 1</div>
+      <h2>先看场景：用户最近看了什么？</h2>
+    </div>
+    <div class="flex">
+      <div class="half">
+        <p class="small">下面这条时间轴是“用户最近看过的视频”，点击可以切换“是否在当前窗口中”。</p>
+        <div id="timeline" class="timeline"></div>
+        <div class="controls">
+          <span class="small">窗口大小 k =</span>
+          <input id="windowSizeInput" type="number" min="1" max="8" value="3">
+          <button onclick="resetWindow()">重置窗口</button>
+          <button onclick="stepWindow()">窗口右移 ▶</button>
+        </div>
+        <div class="metric-box">
+          当前窗口内的兴趣标签：<br>
+          <span id="windowTags"></span>
+        </div>
+      </div>
+      <div class="half">
+        <p class="small"><b>解释：</b> 我们不想看用户一辈子的记录，只关心“最近 k 个视频”的兴趣偏好。</p>
+        <ul class="small">
+          <li>时间轴越长，历史越久远，算法越慢，意义也越小。</li>
+          <li>滑动窗口 = 固定大小的“最近观看窗”，只随时间向右平移。</li>
+        </ul>
+        <p class="small">右侧代码示意（伪代码）：</p>
+        <div class="code-box">
+window = 最近的 k 个视频
+每次用户看新视频：
+    - 把最旧的弹出
+    - 把最新的放进来
+    - 重新统计窗口内的标签分布
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 滑动窗口的时间复杂度 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="badge">STEP 2</div>
+      <h2>滑动窗口：为什么是 O(N) 而不是 O(N²)？</h2>
+    </div>
+    <div class="flex">
+      <div class="half">
+        <p class="small">我们来比较两种写法：</p>
+        <ol class="small">
+          <li><b>笨办法：</b> 每次窗口右移，都从头到尾重新数一遍标签。</li>
+          <li><b>聪明办法：</b> 只增量更新：加进来一个、减出去一个。</li>
+        </ol>
+        <p class="small">先选一个窗口大小，然后点下面按钮，看“操作次数”的差异：</p>
+        <div class="controls">
+          <span class="small">模拟长度 N =</span>
+          <input id="simN" type="number" value="20" min="5" max="200">
+          <button onclick="simulateComplexity()">运行对比</button>
+        </div>
+        <div class="metric-box">
+          <div>笨办法（重新数一遍）：<span id="opsNaive" class="value"></span> 次操作 ≈ O(N × k)</div>
+          <div>滑动窗口（增量更新）：<span id="opsSmart" class="value"></span> 次操作 ≈ O(N)</div>
+        </div>
+      </div>
+      <div class="half">
+        <p class="small"><b>代码对比（伪代码）：</b></p>
+        <div class="code-box">
+# 笨办法：每次窗口右移都重新统计
+for right in range(k-1, N):
+    count = 0
+    for i in range(right-k+1, right+1):
+        if 视频[i] 有标签 "足球":
+            count += 1
+
+# 滑动窗口：只更新增量
+count = 前 k 个里的足球数
+for right in range(k, N):
+    if 新进来的视频有足球: count += 1
+    if 移出窗口的视频有足球: count -= 1
+        </div>
+        <p class="small">学生需要看到：<span class="highlight">内层循环消失了</span>，复杂度从 O(N×k) 变成 O(N)。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 双指针：最长连续匹配子序列 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="badge">STEP 3</div>
+      <h2>双指针：找到“最像你的那一段视频”</h2>
+    </div>
+    <div class="flex">
+      <div class="half">
+        <p class="small">假设我们把“用户兴趣”抽象成一个 0/1 序列：</p>
+        <div class="example-array" id="patternShow"></div>
+        <p class="small">下面是某一个长视频的标签序列：</p>
+        <div class="example-array" id="videoShow"></div>
+        <div class="controls">
+          <button onclick="resetTwoPointers()">重置指针</button>
+          <button onclick="stepTwoPointers()">下一步 ▶</button>
+        </div>
+        <div class="window-bar" id="twoPointerBar"></div>
+        <div class="metric-box">
+          当前匹配长度：<span id="currentMatch" class="value">0</span><br>
+          目前为止最长匹配：<span id="bestMatch" class="value">0</span>
+        </div>
+      </div>
+      <div class="half">
+        <p class="small"><b>双指针思路（最长连续满足条件的子段）：</b></p>
+        <div class="code-box">
+left = 0
+best = 0
+for right in range(N):
+    把 video[right] 加进窗口
+    如果窗口里“不喜欢”的标签太多:
+        不断移动 left，缩小窗口
+    更新 best = max(best, 当前窗口长度)
+        </div>
+        <p class="small">
+          你可以引导学生把这段伪代码翻译成自然语言：  
+          “右指针不断向右探索，左指针负责在不满足条件时把窗口左边‘剪掉’。”
+        </p>
+        <p class="small">
+          复杂度分析：  
+          <b>右指针最多走 N 步，左指针最多走 N 步</b>，所以总步数 ≤ 2N，是 O(N)。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 日志区：帮助老师讲解 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="badge">STEP 4</div>
+      <h2>讲解用日志：每一步到底发生了什么？</h2>
+    </div>
+    <p class="small">学生如果跟不上，可以看下面“解说文字”，每点击一次“窗口右移 / 下一步”，这里都会记录详细变化。</p>
+    <div id="log" class="log-box">
+【提示】从 STEP 1 开始，点击“窗口右移 ▶”或“双指针：下一步 ▶”观察日志。
+    </div>
+  </div>
+</div>
+
+<script>
+  // --------------------------
+  // 数据准备
+  // --------------------------
+  const videos = [
+    { id: 1, title: "足球集锦", tags: ["体育","足球"] },
+    { id: 2, title: "篮球 Top10", tags: ["体育","篮球"] },
+    { id: 3, title: "Python 入门", tags: ["学习","编程"] },
+    { id: 4, title: "LOL 高光", tags: ["游戏","MOBA"] },
+    { id: 5, title: "世界杯战术解析", tags: ["体育","足球"] },
+    { id: 6, title: "机器学习趣讲", tags: ["学习","AI"] },
+    { id: 7, title: "FIFA 实况", tags: ["游戏","足球"] },
+    { id: 8, title: "健身塑形", tags: ["健康","体育"] }
+  ];
+
+  let windowSize = 3;
+  let windowStart = 0;
+
+  const logBox = document.getElementById("log");
+  function log(msg) {
+    logBox.textContent = msg + "\n" + logBox.textContent;
+  }
+
+  // --------------------------
+  // STEP1: 滑动窗口可视化
+  // --------------------------
+  const timelineDiv = document.getElementById("timeline");
+  const windowTagsDiv = document.getElementById("windowTags");
+  const windowSizeInput = document.getElementById("windowSizeInput");
+
+  function renderTimeline() {
+    timelineDiv.innerHTML = "";
+    videos.forEach((v, idx) => {
+      const div = document.createElement("div");
+      div.className = "video-card" + (idx >= windowStart && idx < windowStart + windowSize ? " active" : "");
+      div.innerHTML = `${idx+1}. ${v.title}
+        <span class="video-tag">${v.tags.join("/")}</span>`;
+      timelineDiv.appendChild(div);
+    });
+    updateWindowTags();
+  }
+
+  function updateWindowTags() {
+    let tagCount = {};
+    for (let i = windowStart; i < Math.min(windowStart + windowSize, videos.length); i++) {
+      for (const t of videos[i].tags) {
+        tagCount[t] = (tagCount[t] || 0) + 1;
+      }
+    }
+    const entries = Object.entries(tagCount).sort((a,b)=>b[1]-a[1]);
+    windowTagsDiv.innerHTML = "";
+    entries.forEach(([tag, cnt], idx) => {
+      const span = document.createElement("span");
+      span.className = "pill" + (idx === 0 ? " pill-strong" : "");
+      span.textContent = `${tag} × ${cnt}`;
+      windowTagsDiv.appendChild(span);
+    });
+  }
+
+  function resetWindow() {
+    let k = parseInt(windowSizeInput.value, 10);
+    if (isNaN(k) || k < 1) k = 1;
+    if (k > videos.length) k = videos.length;
+    windowSize = k;
+    windowStart = 0;
+    renderTimeline();
+    log(`【滑动窗口重置】窗口大小 k = ${windowSize}，覆盖最近的 ${windowSize} 个视频。`);
+  }
+
+  function stepWindow() {
+    if (windowStart + windowSize >= videos.length) {
+      log("【滑动窗口】已经到最右侧，无法再移动。");
+      return;
+    }
+    windowStart++;
+    renderTimeline();
+    log(`【滑动窗口】窗口右移一格，现在覆盖视频索引 [${windowStart+1} ... ${Math.min(windowStart+windowSize, videos.length)}]。`);
+  }
+
+  // --------------------------
+  // STEP2: 复杂度模拟
+  // --------------------------
+  function simulateComplexity() {
+    const N = parseInt(document.getElementById("simN").value, 10) || 20;
+    const k = windowSize;
+    // 笨办法：每个位置都重新数一次
+    const opsNaive = Math.max(0, N - k + 1) * k;
+    // 滑动窗口：初始化 k 次 + 每步两次增量
+    const opsSmart = k + Math.max(0, N - k) * 2;
+    document.getElementById("opsNaive").textContent = opsNaive.toLocaleString();
+    document.getElementById("opsSmart").textContent = opsSmart.toLocaleString();
+    log(`【复杂度模拟】N=${N}, k=${k}。
+笨办法：每次窗口重算，约需要 ${opsNaive} 次操作 ≈ O(N×k)。
+滑动窗口：只做增量更新，约需要 ${opsSmart} 次操作 ≈ O(N)。`);
+  }
+
+  // --------------------------
+  // STEP3: 双指针示例（最长满足条件子段）
+  // 为简单起见，这里用 0/1 数组：1 表示“符合兴趣”，0 表示“不符合”。
+  // 目标：找到最长连续的 1 的子段。
+  // --------------------------
+  const pattern = [1,1,0]; // 只是展示给学生看的“兴趣模式”
+  const videoSeq = [0,1,1,1,0,1,1,0,1,1,1];
+
+  const patternShow = document.getElementById("patternShow");
+  const videoShow = document.getElementById("videoShow");
+  const bar = document.getElementById("twoPointerBar");
+  const currentMatchSpan = document.getElementById("currentMatch");
+  const bestMatchSpan = document.getElementById("bestMatch");
+
+  let tpLeft = 0;
+  let tpRight = -1;
+  let tpBest = 0;
+  let tpCur = 0;
+
+  function renderTwoPointerArrays() {
+    patternShow.textContent = "兴趣模式（示意）:   " + pattern.join(" ");
+    videoShow.textContent   = "视频标签序列(1=符合,0=不符):   " + videoSeq.join(" ");
+  }
+
+  function renderTwoPointerBar() {
+    bar.innerHTML = "";
+    for (let i = 0; i < videoSeq.length; i++) {
+      const div = document.createElement("div");
+      div.className = "window-item" + (i >= tpLeft && i <= tpRight ? " current" : "");
+      div.innerHTML = `
+        <div class="window-label">${i}</div>
+        ${videoSeq[i]}
+        ${i === tpLeft   ? '<div class="pointer-label">← left</div>' : ''}
+        ${i === tpRight  ? '<div class="pointer-label">← right</div>' : ''}
+      `;
+      bar.appendChild(div);
+    }
+    currentMatchSpan.textContent = tpCur;
+    bestMatchSpan.textContent = tpBest;
+  }
+
+  function resetTwoPointers() {
+    tpLeft = 0;
+    tpRight = -1;
+    tpBest = 0;
+    tpCur = 0;
+    renderTwoPointerBar();
+    log("【双指针重置】左指针 left = 0，右指针 right = -1，当前窗口为空。");
+  }
+
+  function stepTwoPointers() {
+    if (tpRight + 1 >= videoSeq.length) {
+      log("【双指针】右指针已经到达末尾，演示结束。");
+      return;
+    }
+    tpRight++;
+    // 扩大窗口，加入新元素
+    if (videoSeq[tpRight] === 1) {
+      tpCur++;
+      log(`【双指针】right 移到 ${tpRight}，新元素=1，当前连续匹配长度变为 ${tpCur}。`);
+    } else {
+      tpCur = 0;
+      log(`【双指针】right 移到 ${tpRight}，新元素=0，连续匹配被打断，当前长度重置为 0。`);
+    }
+    if (tpCur > tpBest) {
+      tpBest = tpCur;
+      log(`【双指针】更新最长连续匹配长度 best = ${tpBest}。`);
+    }
+    tpLeft = tpRight - tpCur + 1; // 让 left 始终指向当前连续 1 段的开头
+    renderTwoPointerBar();
+  }
+
+  // 初始化
+  renderTimeline();
+  renderTwoPointerArrays();
+  resetTwoPointers();
+</script>
+</body>
+</html>

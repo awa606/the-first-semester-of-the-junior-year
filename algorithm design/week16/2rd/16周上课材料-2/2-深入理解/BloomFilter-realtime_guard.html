@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>推荐系统：实时动态过滤实验室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .log-entry { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        .pass { border-left: 4px solid #10b981; background: #f0fdf4; }
+        .fail { border-left: 4px solid #ef4444; background: #fef2f2; }
+        .btn-ban { font-size: 10px; padding: 2px 8px; border: 1px solid #f87171; border-radius: 4px; color: #ef4444; transition: 0.2s; }
+        .btn-ban:hover { background: #fee2e2; }
+    </style>
+</head>
+<body class="bg-slate-50 p-6 font-sans">
+    <div class="max-w-6xl mx-auto">
+        <header class="bg-white p-6 rounded-2xl shadow-sm mb-6 flex justify-between items-center border border-slate-200">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800">推荐过滤器：实时干预系统</h1>
+                <p class="text-slate-500 text-sm">你可以在模拟运行中实时修改过滤规则</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="runSimulation()" id="startBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-full font-bold shadow-lg transition">开始海量模拟</button>
+                <button onclick="location.reload()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-2 rounded-full font-bold transition">清空重置</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- 左侧：控制面板 -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- 实时拉黑输入框 -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-xs text-slate-400 mb-3 uppercase">手动实时干预</h3>
+                    <div class="flex gap-2">
+                        <input type="text" id="manualAuthor" placeholder="作者名..." class="text-xs border p-2 rounded w-full outline-none focus:border-indigo-500">
+                        <button onclick="manualBan()" class="bg-slate-800 text-white text-xs px-3 py-2 rounded shrink-0">封禁</button>
+                    </div>
+                </div>
+
+                <!-- 布隆过滤器统计 -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-xs text-slate-400 mb-3 uppercase">已封禁作者清单</h3>
+                    <div id="authorList" class="flex flex-wrap gap-2 min-h-[50px]">
+                        <span class="text-slate-300 text-[10px] italic">暂无封禁...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：处理流 -->
+            <div class="lg:col-span-3 bg-slate-900 rounded-2xl p-6 shadow-2xl h-[650px] flex flex-col">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-800 pb-3">
+                    <span class="text-indigo-400 font-mono text-xs font-bold">LIVE STREAM PROCESSING</span>
+                    <span id="statusIndicator" class="text-[10px] text-slate-500">READY</span>
+                </div>
+                <div id="log" class="flex-1 overflow-y-auto space-y-2 font-mono">
+                    <div class="text-slate-600 text-xs italic">等待启动模拟...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+// --- 布隆过滤器实现 ---
+class BloomFilter {
+    constructor(size = 1000, hashCount = 4) {
+        this.size = size;
+        this.hashCount = hashCount;
+        this.bitArray = new Uint8Array(size);
+    }
+    _getHashes(item) {
+        let hashes = [];
+        for (let i = 0; i < this.hashCount; i++) {
+            let h = 0;
+            const s = item + i;
+            for (let j = 0; j < s.length; j++) h = (h * 31 + s.charCodeAt(j)) % this.size;
+            hashes.push(h);
+        }
+        return hashes;
+    }
+    add(item) { this._getHashes(item).forEach(idx => this.bitArray[idx] = 1); }
+    contains(item) { return this._getHashes(item).every(idx => this.bitArray[idx] === 1); }
+}
+
+const authorFilter = new BloomFilter(1000, 5);
+const watchedFilter = new BloomFilter(2000, 5);
+const blacklistedNames = new Set(); // 仅为了界面展示
+
+// 更新界面
+function updateAuthorUI() {
+    const container = document.getElementById('authorList');
+    if (blacklistedNames.size === 0) {
+        container.innerHTML = '<span class="text-slate-300 text-[10px] italic">暂无封禁...</span>';
+    } else {
+        container.innerHTML = Array.from(blacklistedNames).map(name => 
+            `<span class="bg-red-50 text-red-600 text-[10px] px-2 py-1 rounded border border-red-100 font-bold">${name}</span>`
+        ).join('');
+    }
+}
+
+function banAuthor(name) {
+    authorFilter.add(name);
+    blacklistedNames.add(name);
+    updateAuthorUI();
+}
+
+function manualBan() {
+    const input = document.getElementById('manualAuthor');
+    if (input.value.trim()) {
+        banAuthor(input.value.trim());
+        input.value = '';
+    }
+}
+
+// 模拟数据集 (特意让同一个作者多出几条)
+const mockStream = [
+    {id: "V101", author: "小王", title: "今天去爬山"},
+    {id: "V102", author: "营销号", title: "快看这个秘密"},
+    {id: "V103", author: "小王", title: "山上的风景"},
+    {id: "V104", author: "营销号", title: "震惊！居然是这样"},
+    {id: "V105", author: "张三", title: "Python入门教程"},
+    {id: "V106", author: "李四", title: "如何做红烧肉"},
+    {id: "V107", author: "张三", title: "Django进阶"},
+    {id: "V108", author: "营销号", title: "看完这个你就懂了"},
+    {id: "V109", author: "小王", title: "下山路上的偶遇"},
+    {id: "V110", author: "李四", title: "鱼香肉丝做法"}
+];
+
+async function runSimulation() {
+    const log = document.getElementById('log');
+    const status = document.getElementById('statusIndicator');
+    document.getElementById('startBtn').disabled = true;
+    log.innerHTML = '';
+    status.innerText = 'PROCESSING...';
+    status.className = 'text-[10px] text-indigo-400 animate-pulse';
+
+    for (let video of mockStream) {
+        // 实时检测布隆过滤器
+        const isBanned = authorFilter.contains(video.author);
+        const isWatched = watchedFilter.contains(video.id);
+
+        const entry = document.createElement('div');
+        entry.className = `log-entry p-3 rounded-lg text-xs ${(!isBanned && !isWatched) ? 'pass text-emerald-900' : 'fail text-red-900'}`;
+        
+        const statusText = (!isBanned && !isWatched) ? '✓ RECOMMENDED' : (isBanned ? '✗ BANNED AUTHOR' : '✗ DUPLICATE');
+        
+        entry.innerHTML = `
+            <div class="flex justify-between items-center">
+                <div>
+                    <span class="font-bold text-slate-400 mr-2">#${video.id}</span>
+                    <span class="font-bold">${video.title}</span>
+                    <span class="ml-2 text-slate-500">@${video.author}</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-[10px]">${statusText}</span>
+                    ${!isBanned ? `<button onclick="banAuthor('${video.author}')" class="btn-ban">🚫 封禁</button>` : ''}
+                </div>
+            </div>
+        `;
+
+        log.prepend(entry);
+        if (!isBanned && !isWatched) watchedFilter.add(video.id);
+
+        await new Promise(r => setTimeout(r, 1500)); // 故意留出1.5秒间隙让你点封禁
+    }
+
+    status.innerText = 'FINISHED';
+    status.className = 'text-[10px] text-slate-500';
+    document.getElementById('startBtn').disabled = false;
+}
+</script>
+</body>
+</html>

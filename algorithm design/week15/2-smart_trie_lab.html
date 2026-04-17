@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>智能Trie：容错补全互动实验台</title>
+  <style>
+    :root{
+      --bg:#0f172a; --panel:#111c33; --card:#0b1224; --text:#e5e7eb; --muted:#94a3b8;
+      --accent:#22c55e; --warn:#f59e0b; --bad:#ef4444; --line:#334155;
+      --active:#38bdf8; --end:#a78bfa;
+    }
+    body{margin:0;background:linear-gradient(180deg,#0b1224,#0f172a);color:var(--text);
+      font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",Arial,sans-serif;}
+    header{padding:14px 18px;border-bottom:1px solid var(--line);background:rgba(17,28,51,.85);
+      backdrop-filter:blur(6px);position:sticky;top:0;z-index:10;}
+    header h1{margin:0;font-size:16px;font-weight:700;}
+    header .sub{margin-top:6px;color:var(--muted);font-size:12px;line-height:1.4;}
+
+    .wrap{display:flex;gap:12px;padding:12px;max-width:1400px;margin:0 auto;}
+    .col{flex:1;min-width:340px;display:flex;flex-direction:column;gap:12px;}
+    .card{background:rgba(17,28,51,.65);border:1px solid var(--line);border-radius:12px;padding:12px;
+      box-shadow:0 10px 30px rgba(0,0,0,.25);}
+    .card h2{margin:0 0 8px;font-size:14px;}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px;}
+    input[type="text"],input[type="number"]{
+      width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--line);
+      background:rgba(11,18,36,.92);color:var(--text);outline:none;
+    }
+    input[type="range"]{width:100%;}
+    .btn{padding:8px 10px;border:1px solid var(--line);background:rgba(11,18,36,.85);color:var(--text);
+      border-radius:10px;cursor:pointer;font-size:12px;transition:.2s;}
+    .btn:hover{background:rgba(51,65,85,.85);}
+    .btn.primary{border-color:rgba(34,197,94,.6);}
+    .btn.warn{border-color:rgba(245,158,11,.7);}
+    .btn.bad{border-color:rgba(239,68,68,.7);}
+
+    table{width:100%;border-collapse:collapse;font-size:12px;border-radius:10px;overflow:hidden;}
+    th,td{border-bottom:1px solid rgba(51,65,85,.55);padding:8px;text-align:left;vertical-align:top;}
+    th{color:var(--muted);font-weight:600;}
+    .pill{display:inline-block;padding:2px 8px;border:1px solid rgba(148,163,184,.35);
+      border-radius:999px;font-size:11px;color:var(--muted);margin-right:6px;margin-top:4px;}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Courier New",monospace;}
+    .muted{color:var(--muted);}
+    .good{color:var(--accent);} .warnTxt{color:var(--warn);} .badTxt{color:var(--bad);} .activeTxt{color:var(--active);}
+
+    .split{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;}
+    .results{border:1px solid rgba(51,65,85,.6);border-radius:12px;padding:10px;background:rgba(2,6,23,.25);
+      height:230px;overflow:auto;}
+    .resultItem{padding:8px 6px;border-bottom:1px solid rgba(51,65,85,.45);}
+    .resultItem:last-child{border-bottom:none;}
+    .k{color:rgba(226,232,240,.95);font-weight:700;}
+    .log{height:180px;overflow:auto;background:rgba(2,6,23,.35);border:1px solid rgba(51,65,85,.6);
+      border-radius:12px;padding:10px;font-size:12px;line-height:1.45;font-family:ui-monospace,monospace;}
+    .logItem{margin-bottom:6px;border-bottom:1px solid rgba(51,65,85,.25);padding-bottom:6px;}
+    .logItem:last-child{border-bottom:none;}
+
+    .dpTable{border:1px solid rgba(51,65,85,.6);border-radius:12px;overflow:hidden;background:rgba(2,6,23,.18);}
+    .dpRow{display:flex;gap:6px;padding:8px;border-bottom:1px solid rgba(51,65,85,.4);flex-wrap:wrap;align-items:center;}
+    .cell{min-width:26px;text-align:center;padding:6px 8px;border:1px solid rgba(51,65,85,.6);
+      border-radius:8px;background:rgba(2,6,23,.45);font-size:12px;}
+    .cell.hdr{color:var(--muted);background:rgba(2,6,23,.25);}
+
+    #svgWrap{height:520px;border-radius:12px;border:1px solid var(--line);background:rgba(11,18,36,.6);
+      overflow:hidden;position:relative;}
+    svg{width:100%;height:100%;}
+    .edge{stroke:rgba(148,163,184,.55);stroke-width:1.4;transition:.25s;}
+    .edge.active{stroke:var(--active);stroke-width:2.6;}
+    .edgeLabel{fill:rgba(226,232,240,.9);font-size:12px;paint-order:stroke;stroke:var(--bg);stroke-width:2px;}
+    .nodeCircle{fill:var(--bg);stroke:rgba(226,232,240,.7);stroke-width:1.6;transition:.25s;}
+    .nodeCircle.end{stroke:var(--end);stroke-width:2.8;}
+    .nodeCircle.active{stroke:var(--active);stroke-width:3;filter:drop-shadow(0 0 6px rgba(56,189,248,.55));}
+    .nodeText{fill:rgba(148,163,184,.8);font-size:11px;}
+    .inspect{border:1px solid rgba(51,65,85,.6);border-radius:12px;padding:10px;background:rgba(2,6,23,.25);}
+  </style>
+</head>
+<body>
+<header>
+  <h1>智能 Trie：模糊补全（编辑距离≤1）+ 智能排序（freq/heat）</h1>
+  <div class="sub">
+    观察三件事：① Trie 末端节点携带 frequency/videos → “智能Trie”；② Levenshtein DP 行如何在 Trie 上递归传播并剪枝；③ 输入前缀时，既能精准补全，也能识别 1 个字符错误的近似标签。
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- 左侧：数据与“智能字段” -->
+  <div class="col">
+    <div class="card">
+      <h2>1）扩展为智能Trie</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="btn primary" id="btnLoadSample">加载示例数据</button>
+        <button class="btn bad" id="btnClearAll">清空</button>
+        <span class="muted">提示：点击右侧 Trie 节点可“检查”该节点是否为词尾，以及智能字段。</span>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>tag（标签）</label>
+          <input id="tagInput" type="text" placeholder="例：视觉SLAM"/>
+        </div>
+        <div>
+          <label>frequency（频率）</label>
+          <input id="freqInput" type="number" min="0" value="10"/>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label>videos（视频:热度, 视频:热度 ...）</label>
+        <input id="videosInput" type="text" placeholder="例：关键帧选择:88,位姿图优化:79"/>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn primary" id="btnAddTag">插入/更新</button>
+        <span class="muted mono" id="buildInfo">Trie: 0 tags</span>
+      </div>
+
+      <table style="margin-top:10px;">
+        <thead><tr><th>Tag</th><th>Freq</th><th>Videos</th><th></th></tr></thead>
+        <tbody id="dataBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>排序权重（可调）</h2>
+      <div class="grid">
+        <div>
+          <label>w_freq（频率权重）</label>
+          <input id="wFreq" type="range" min="0" max="5" value="2" step="0.5"/>
+          <div class="muted mono">当前：<span id="wFreqVal">2</span></div>
+        </div>
+        <div>
+          <label>w_heat（热度权重）</label>
+          <input id="wHeat" type="range" min="0" max="5" value="2" step="0.5"/>
+          <div class="muted mono">当前：<span id="wHeatVal">2</span></div>
+        </div>
+        <div>
+          <label>w_dist（距离惩罚）</label>
+          <input id="wDist" type="range" min="0" max="5" value="1.5" step="0.5"/>
+          <div class="muted mono">当前：<span id="wDistVal">1.5</span></div>
+        </div>
+        <div>
+          <label>bonus_exact（完全匹配奖励）</label>
+          <input id="bonusExact" type="range" min="0" max="20" value="6" step="1"/>
+          <div class="muted mono">当前：<span id="bonusExactVal">6</span></div>
+        </div>
+      </div>
+      <div class="muted" style="margin-top:10px;">
+        score = w_freq·freq + w_heat·avgHeat − w_dist·dist + (dist==0?bonus_exact:0)
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧：搜索 + DP + 可视化 -->
+  <div class="col">
+    <div class="card">
+      <h2>2）精准 vs 容错补全</h2>
+      <div class="grid">
+        <div>
+          <label>query（输入）</label>
+          <input id="queryInput" type="text" placeholder="例：视觉SLM（少一个A）"/>
+        </div>
+        <div>
+          <label>limit（Top-N）</label>
+          <input id="limitInput" type="number" min="1" max="50" value="8"/>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:10px;">
+        <div>
+          <label>maxDist（容错强度：建议观察 0 与 1 的差异）</label>
+          <input id="maxDistInput" type="range" min="0" max="2" value="1" step="1"/>
+          <div class="muted mono">当前：<span id="maxDistVal">1</span></div>
+        </div>
+        <div>
+          <label>逐步速度（秒/步）</label>
+          <input id="speedInput" type="range" min="0.05" max="1.2" value="0.35" step="0.05"/>
+          <div class="muted mono">当前：<span id="speedVal">0.35</span></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn primary" id="btnExact">精确补全（Trie前缀）</button>
+        <button class="btn warn" id="btnFuzzy">容错补全（编辑距离）</button>
+        <button class="btn" id="btnStep">逐步模式</button>
+        <button class="btn" id="btnNext" disabled>下一步</button>
+        <button class="btn" id="btnAuto" disabled>自动播放</button>
+        <button class="btn bad" id="btnStop" disabled>停止</button>
+      </div>
+
+      <div class="split" style="margin-top:12px;">
+        <div>
+          <div class="muted" style="margin-bottom:6px;">结果（智能排序后）</div>
+          <div class="results" id="resultsBox"></div>
+        </div>
+        <div>
+          <div class="muted" style="margin-bottom:6px;">DP 行（当前访问前缀 vs query）</div>
+          <div class="dpTable" id="dpBox"></div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div class="muted" style="margin-bottom:6px;">日志（访问/剪枝/命中）</div>
+        <div class="log" id="logBox"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3）Trie 可视化与节点检查</h2>
+      <div id="svgWrap">
+        <svg id="trieSvg" viewBox="0 0 1100 520" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+
+      <div class="inspect" style="margin-top:10px;">
+        <div class="muted" style="margin-bottom:6px;">节点检查（点击圆圈）</div>
+        <div id="inspectBox" class="mono muted">尚未选择节点。</div>
+      </div>
+
+      <div class="muted" style="margin-top:8px;">
+        圆圈=节点，紫色边框=词尾(End)；若是词尾，才会携带智能字段 frequency/videos。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   0) 工具函数
+   ========================================================= */
+function esc(s){return String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");}
+function parseVideos(str){
+  const out=[];
+  const parts=str.split(",").map(x=>x.trim()).filter(Boolean);
+  for(const p of parts){
+    const idx=p.lastIndexOf(":");
+    if(idx===-1) out.push({title:p, heat:50});
+    else out.push({title:p.slice(0,idx).trim(), heat:parseFloat(p.slice(idx+1))||50});
+  }
+  return out;
+}
+function avgHeat(videos){
+  if(!videos || videos.length===0) return 0;
+  return videos.reduce((s,v)=>s+v.heat,0)/videos.length;
+}
+
+/* =========================================================
+   1) “智能Trie”数据结构（OOP）
+   - 普通 TrieNode: children + isEnd
+   - 智能 TrieNode: 词尾节点挂载 meta（freq/videos）
+   ========================================================= */
+let NODE_ID = 1;
+
+class SmartTrieNode{
+  constructor(){
+    this.id = "n" + (NODE_ID++);
+    this.children = new Map();   // char -> SmartTrieNode
+    this.isEnd = false;          // 是否是某个标签的结尾
+    // 智能字段：只有 isEnd=True 时才应当有意义
+    this.frequency = 0;          // 标签频率
+    this.videos = [];            // 关联视频列表 [{title, heat}, ...]
+    this.tag = null;             // 保存完整 tag（方便回显）
+  }
+}
+
+class SmartTrie{
+  constructor(){
+    this.root = new SmartTrieNode();
+    this.size = 0; // 多少个 tag（词尾数量）
+  }
+
+  insert(tag, frequency, videos){
+    let node = this.root;
+    for(const ch of tag){
+      if(!node.children.has(ch)){
+        node.children.set(ch, new SmartTrieNode());
+      }
+      node = node.children.get(ch);
+    }
+    if(!node.isEnd) this.size++;
+    node.isEnd = true;
+    node.tag = tag;
+    node.frequency = frequency;
+    node.videos = videos;
+  }
+
+  remove(tag){
+    // 教学版：仅取消词尾标记（结构不回收，避免复杂性分散注意力）
+    const node = this.getNode(tag);
+    if(node && node.isEnd){
+      node.isEnd=false; node.tag=null; node.frequency=0; node.videos=[];
+      this.size--;
+      return true;
+    }
+    return false;
+  }
+
+  getNode(prefix){
+    let node = this.root;
+    for(const ch of prefix){
+      if(!node.children.has(ch)) return null;
+      node = node.children.get(ch);
+    }
+    return node;
+  }
+
+  // 用于“精确前缀补全”：先定位 prefix 节点，再 DFS 收集
+  exactAutocomplete(prefix, limit){
+    const start = this.getNode(prefix);
+    const pathIds = this.pathNodeIds(prefix); // 修复：只要路径走得通，就能高亮
+    if(!start) return {items:[], pathIds, ok:false};
+
+    const res=[];
+    const dfs = (node)=>{
+      if(res.length>=limit) return;
+      if(node.isEnd && node.tag){
+        res.push({tag:node.tag, dist:0, frequency:node.frequency, videos:node.videos});
+      }
+      const kids=[...node.children.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+      for(const [ch, child] of kids){
+        dfs(child);
+        if(res.length>=limit) return;
+      }
+    };
+    dfs(start);
+    return {items:res, pathIds, ok:true};
+  }
+
+  // 计算 prefix 已走通的路径节点 id（用于可视化高亮）
+  pathNodeIds(prefix){
+    let node = this.root;
+    const ids=[node.id];
+    for(const ch of prefix){
+      if(!node.children.has(ch)) break;
+      node = node.children.get(ch);
+      ids.push(node.id);
+    }
+    return ids;
+  }
+
+  /* ---------------------------------------------------------
+     容错补全（核心：Trie + Levenshtein DP row + 剪枝）
+     - maxDist = 1 时可“识别 1 个字符错误”
+     - trace 用于逐步演示：每访问一个节点，就记录它的 prefix、DP 行、剪枝信息
+     --------------------------------------------------------- */
+  fuzzyAutocomplete(query, maxDist, limit){
+    const results=[];
+    const trace=[];
+
+    const target=[...query];
+    const cols=target.length+1;
+    const firstRow=Array.from({length:cols},(_,i)=>i);
+
+    const rec = (node, ch, prefix, prevRow)=>{
+      const row=[prevRow[0]+1];   // row[0]：从空串到 prefix 的代价
+      for(let col=1; col<cols; col++){
+        const insertCost = row[col-1] + 1;
+        const deleteCost = prevRow[col] + 1;
+        const replaceCost = prevRow[col-1] + (target[col-1]===ch ? 0 : 1);
+        row.push(Math.min(insertCost, deleteCost, replaceCost));
+      }
+
+      const minRow = Math.min(...row);
+      const endDist = row[cols-1];
+
+      trace.push({
+        nodeId: node.id,
+        prefix,
+        row,
+        minRow,
+        endDist,
+        isEnd: node.isEnd,
+        hit: (node.isEnd && node.tag && endDist<=maxDist),
+        pruned: (minRow>maxDist)
+      });
+
+      if(node.isEnd && node.tag && endDist<=maxDist){
+        results.push({tag:node.tag, dist:endDist, frequency:node.frequency, videos:node.videos});
+      }
+
+      // 剪枝：如果当前行的最小值已经>maxDist，则该子树不可能再出现合法解
+      if(minRow<=maxDist){
+        for(const [nextCh, child] of node.children.entries()){
+          rec(child, nextCh, prefix+nextCh, row);
+        }
+      }
+    };
+
+    // 从 root 的每个孩子开始
+    for(const [ch, child] of this.root.children.entries()){
+      rec(child, ch, ch, firstRow);
+    }
+
+    // 先按“智能排序”排序，再截断 Top-N
+    results.sort((a,b)=>score(b)-score(a));
+    return {results: results.slice(0,limit), trace};
+  }
+}
+
+/* =========================================================
+   2) 排序策略（频率 + 热度 - 距离惩罚 + 完全匹配奖励）
+   ========================================================= */
+const W = {
+  get wFreq(){return parseFloat(document.getElementById("wFreq").value);},
+  get wHeat(){return parseFloat(document.getElementById("wHeat").value);},
+  get wDist(){return parseFloat(document.getElementById("wDist").value);},
+  get bonusExact(){return parseFloat(document.getElementById("bonusExact").value);}
+};
+
+function score(item){
+  const heat = avgHeat(item.videos);
+  const bonus = (item.dist===0) ? W.bonusExact : 0;
+  return W.wFreq*item.frequency + W.wHeat*heat - W.wDist*item.dist + bonus;
+}
+
+/* =========================================================
+   3) UI 状态
+   ========================================================= */
+const trie = new SmartTrie();
+const store = new Map(); // tag -> {tag, frequency, videos}
+
+const el = (id)=>document.getElementById(id);
+const logBox = el("logBox");
+const resultsBox = el("resultsBox");
+const dpBox = el("dpBox");
+const inspectBox = el("inspectBox");
+
+let activePath = new Set();    // 可视化高亮用
+let idToNode = new Map();      // 便于点击检查节点
+let step = {enabled:false, trace:[], idx:0, timer:null};
+
+/* =========================================================
+   4) 日志与渲染
+   ========================================================= */
+function log(msg, cls="muted"){
+  const div=document.createElement("div");
+  div.className="logItem "+cls;
+  div.textContent="> "+msg;
+  logBox.appendChild(div);
+  logBox.scrollTop=logBox.scrollHeight;
+}
+function clearLog(){logBox.innerHTML="";}
+
+function renderResults(items){
+  resultsBox.innerHTML="";
+  if(items.length===0){
+    resultsBox.innerHTML=`<div class="muted">无候选。可尝试增大 maxDist 或先加载/插入数据。</div>`;
+    return;
+  }
+  for(const it of items){
+    const s=score(it).toFixed(2);
+    const heat=avgHeat(it.videos).toFixed(1);
+    const vids=it.videos.slice(0,3).map(v=>`${esc(v.title)}:${v.heat}`).join(", ");
+    const div=document.createElement("div");
+    div.className="resultItem";
+    div.innerHTML=`
+      <div><span class="k">${esc(it.tag)}</span>
+        <span class="pill">dist=${it.dist}</span>
+        <span class="pill">score=${s}</span>
+      </div>
+      <div class="muted">freq=${it.frequency}, avgHeat=${heat}</div>
+      <div class="muted">${vids ? "videos: "+vids : "videos: (none)"}</div>
+    `;
+    resultsBox.appendChild(div);
+  }
+}
+
+function renderDp(query, row, title){
+  dpBox.innerHTML="";
+  const head=document.createElement("div");
+  head.className="dpRow";
+  head.innerHTML=`<span class="muted">${esc(title)}</span>`;
+  dpBox.appendChild(head);
+
+  const hdr=document.createElement("div");
+  hdr.className="dpRow";
+  hdr.appendChild(cell("∅",true));
+  for(const ch of [...query]) hdr.appendChild(cell(ch,true));
+  dpBox.appendChild(hdr);
+
+  const r=document.createElement("div");
+  r.className="dpRow";
+  for(const v of row) r.appendChild(cell(String(v),false));
+  dpBox.appendChild(r);
+}
+function cell(txt,isHdr){
+  const s=document.createElement("span");
+  s.className="cell"+(isHdr?" hdr":"");
+  s.textContent=txt;
+  return s;
+}
+
+/* =========================================================
+   5) 表格与构建
+   ========================================================= */
+function updateBuildInfo(){ el("buildInfo").textContent=`Trie: ${trie.size} tags`; }
+
+function renderTable(){
+  const tbody=el("dataBody");
+  tbody.innerHTML="";
+  [...store.values()].sort((a,b)=>a.tag.localeCompare(b.tag)).forEach(info=>{
+    const tr=document.createElement("tr");
+    const pills = info.videos.slice(0,4).map(v=>`<span class="pill">${esc(v.title)}:${v.heat}</span>`).join("");
+    tr.innerHTML=`
+      <td class="mono">${esc(info.tag)}</td>
+      <td class="mono">${info.frequency}</td>
+      <td>${pills}</td>
+      <td><button class="btn bad" data-del="${esc(info.tag)}">删除</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll("button[data-del]").forEach(btn=>{
+    btn.onclick=()=>{
+      const tag=btn.getAttribute("data-del");
+      store.delete(tag);
+      trie.remove(tag);
+      updateBuildInfo();
+      renderTable();
+      renderTrieSvg();
+      log(`删除：${tag}`, "warnTxt");
+    };
+  });
+}
+
+/* =========================================================
+   6) Trie 可视化（SVG）
+   - 点击节点：展示“普通字段 + 智能字段”
+   ========================================================= */
+function layoutTrie(){
+  const nodes=new Map();
+  const edges=[];
+  let leaf=0;
+  const dx=70, dy=64, marginX=60, marginY=40;
+
+  function dfs(node, depth){
+    const kids=[...node.children.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+    let x;
+    if(kids.length===0){
+      x=marginX+(leaf++)*dx;
+    }else{
+      const xs=[];
+      for(const [ch, child] of kids){
+        edges.push({from:node.id,to:child.id,ch});
+        xs.push(dfs(child, depth+1));
+      }
+      x=xs.reduce((a,b)=>a+b,0)/xs.length;
+    }
+    nodes.set(node.id,{id:node.id,x,y:marginY+depth*dy,isEnd:node.isEnd});
+    return x;
+  }
+  dfs(trie.root,0);
+
+  // normalize X into 1100 viewBox
+  const xs=[...nodes.values()].map(n=>n.x);
+  const minX=Math.min(...xs), maxX=Math.max(...xs);
+  const W=1100, pad=60;
+  const scale=(maxX-minX<1)?1:(W-2*pad)/(maxX-minX);
+  for(const n of nodes.values()){
+    n.x=pad+(n.x-minX)*scale;
+  }
+  return {nodes,edges};
+}
+
+function renderTrieSvg(){
+  const svg=el("trieSvg");
+  svg.innerHTML="";
+  idToNode.clear();
+
+  // 建立 id->node 映射，供点击检查
+  (function buildMap(n){
+    idToNode.set(n.id, n);
+    for(const child of n.children.values()) buildMap(child);
+  })(trie.root);
+
+  const {nodes,edges}=layoutTrie();
+
+  // edges
+  for(const e of edges){
+    const a=nodes.get(e.from), b=nodes.get(e.to);
+    const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+    line.setAttribute("x1",a.x); line.setAttribute("y1",a.y);
+    line.setAttribute("x2",b.x); line.setAttribute("y2",b.y);
+    line.setAttribute("class", activePath.has(e.to) ? "edge active" : "edge");
+    svg.appendChild(line);
+
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",(a.x+b.x)/2);
+    t.setAttribute("y",(a.y+b.y)/2 - 6);
+    t.setAttribute("text-anchor","middle");
+    t.setAttribute("class","edgeLabel mono");
+    t.textContent=e.ch;
+    svg.appendChild(t);
+  }
+
+  // nodes
+  for(const n of nodes.values()){
+    const c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",n.x); c.setAttribute("cy",n.y); c.setAttribute("r",12);
+    c.setAttribute("class","nodeCircle"+(n.isEnd?" end":"")+(activePath.has(n.id)?" active":""));
+    c.setAttribute("data-id", n.id);
+    c.addEventListener("click", ()=>inspectNode(n.id));
+    svg.appendChild(c);
+
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",n.x); t.setAttribute("y",n.y+28);
+    t.setAttribute("text-anchor","middle");
+    t.setAttribute("class","nodeText mono");
+    t.textContent = n.isEnd ? "END" : "";
+    svg.appendChild(t);
+  }
+}
+
+function setActivePath(pathIds){
+  activePath = new Set(pathIds || []);
+  renderTrieSvg();
+}
+
+function inspectNode(nodeId){
+  const node = idToNode.get(nodeId);
+  if(!node){
+    inspectBox.textContent="节点不存在。";
+    return;
+  }
+  // 这里让学生清楚看到：普通Trie字段 vs 智能字段
+  const basic = `Basic字段：id=${node.id}, children=${node.children.size}, isEnd=${node.isEnd}`;
+  if(node.isEnd && node.tag){
+    const vids = node.videos.slice(0,5).map(v=>`${v.title}:${v.heat}`).join(", ");
+    const smart = `Smart字段：tag="${node.tag}", frequency=${node.frequency}, avgHeat=${avgHeat(node.videos).toFixed(1)}, videos=[${vids}]`;
+    inspectBox.textContent = basic + "\n" + smart;
+  }else{
+    inspectBox.textContent = basic + "\nSmart字段：无（只有词尾节点才携带 tag/frequency/videos）";
+  }
+}
+
+/* =========================================================
+   7) 交互：插入/清空/示例
+   ========================================================= */
+function rebuildAll(){
+  // 重建 Trie（保证 store 与 trie 一致）
+  NODE_ID=1;
+  const newTrie = new SmartTrie();
+  for(const info of store.values()){
+    newTrie.insert(info.tag, info.frequency, info.videos);
+  }
+  // 替换引用（保持 OOP 简洁）
+  trie.root = newTrie.root;
+  trie.size = newTrie.size;
+
+  updateBuildInfo();
+  renderTable();
+  renderTrieSvg();
+  inspectBox.textContent="尚未选择节点。";
+}
+
+el("btnAddTag").onclick = ()=>{
+  const tag = el("tagInput").value.trim();
+  if(!tag){ log("tag 不能为空", "warnTxt"); return; }
+  const freq = parseInt(el("freqInput").value || "0", 10);
+  const videos = parseVideos(el("videosInput").value || "");
+  store.set(tag, {tag, frequency:freq, videos});
+  rebuildAll();
+  log(`插入/更新：${tag}（freq=${freq}, videos=${videos.length}）`, "good");
+};
+
+el("btnClearAll").onclick = ()=>{
+  store.clear();
+  NODE_ID=1;
+  trie.root = new SmartTrieNode();
+  trie.size = 0;
+  clearLog();
+  resultsBox.innerHTML="";
+  dpBox.innerHTML="";
+  updateBuildInfo();
+  renderTable();
+  renderTrieSvg();
+  inspectBox.textContent="尚未选择节点。";
+  log("已清空", "warnTxt");
+};
+
+el("btnLoadSample").onclick = ()=>{
+  store.clear();
+  const samples = [
+    {tag:"视觉SLAM", freq:40, vids:"关键帧选择:88,回环检测:84,位姿图优化:79"},
+    {tag:"视觉里程计", freq:28, vids:"前端特征匹配:80,光度误差:72"},
+    {tag:"激光SLAM", freq:33, vids:"扫描匹配:83,闭环优化:77"},
+    {tag:"机器人导航", freq:36, vids:"代价地图:82,A*:75,Dijkstra:78"},
+    {tag:"路径规划", freq:30, vids:"A*:81,RRT:76,Dijkstra:78"},
+    {tag:"目标检测", freq:26, vids:"YOLO:85,数据增强:70"},
+    {tag:"机械臂抓取", freq:22, vids:"抓取姿态:74,力控基础:68"},
+    {tag:"多传感器融合", freq:18, vids:"IMU预积分:73,时间同步:66"},
+    {tag:"位姿图优化", freq:20, vids:"g2o:77,Ceres:76"},
+    {tag:"回环检测", freq:19, vids:"BoW:72,NetVLAD:70"},
+    {tag:"Dijkstra", freq:14, vids:"最短路:76"},
+    {tag:"A*", freq:16, vids:"启发式:80"},
+  ];
+  for(const s of samples){
+    store.set(s.tag, {tag:s.tag, frequency:s.freq, videos:parseVideos(s.vids)});
+  }
+  rebuildAll();
+  log("已加载示例数据：可尝试 query=视觉SLM 或 导航/规 划 的误输入", "good");
+};
+
+/* =========================================================
+   8) 交互：精确补全 vs 容错补全 + 逐步演示
+   ========================================================= */
+function readQuery(){
+  return {
+    q: el("queryInput").value.trim(),
+    limit: parseInt(el("limitInput").value || "8", 10),
+    maxDist: parseInt(el("maxDistInput").value || "1", 10),
+    speed: parseFloat(el("speedInput").value || "0.35")
+  };
+}
+
+function stopStep(){
+  step.enabled=false;
+  if(step.timer){ clearInterval(step.timer); step.timer=null; }
+  el("btnNext").disabled=true;
+  el("btnAuto").disabled=true;
+  el("btnStop").disabled=true;
+}
+
+function prepareStep(trace){
+  stopStep();
+  step.enabled=true;
+  step.trace=trace;
+  step.idx=0;
+  el("btnNext").disabled=false;
+  el("btnAuto").disabled=false;
+  el("btnStop").disabled=false;
+}
+
+function showStep(i, query){
+  if(i<0 || i>=step.trace.length) return;
+  const s = step.trace[i];
+  // 逐步时高亮“当前访问节点”（只高亮到当前 nodeId，方便学生观察遍历）
+  setActivePath([trie.root.id, s.nodeId]);
+  renderDp(query, s.row, `prefix="${s.prefix}" | endDist=${s.endDist} | minRow=${s.minRow} | ${s.pruned?"PRUNE":"keep"}`);
+  if(s.hit) log(`命中：${s.prefix}（dist=${s.endDist}）`, "good");
+  else if(s.pruned) log(`剪枝：${s.prefix}（minRow>${readQuery().maxDist}）`, "warnTxt");
+  else log(`访问：${s.prefix}（minRow=${s.minRow}）`, "muted");
+}
+
+el("btnExact").onclick = ()=>{
+  stopStep();
+  clearLog();
+  const {q,limit} = readQuery();
+  if(!q){ log("请输入 query", "warnTxt"); return; }
+
+  const {items, pathIds, ok} = trie.exactAutocomplete(q, limit);
+  setActivePath(pathIds); // 修复点：路径能走通就高亮
+  renderResults(items);
+
+  if(!ok) log(`精确补全：前缀路径在中途断开（只高亮已走通部分）`, "warnTxt");
+  else log(`精确补全：找到 ${items.length} 个候选（只返回 dist=0 的前缀后续）`, "good");
+
+  dpBox.innerHTML = `<div class="dpRow"><span class="muted">精确补全不需要编辑距离 DP。</span></div>`;
+};
+
+el("btnFuzzy").onclick = ()=>{
+  stopStep();
+  clearLog();
+  const {q,limit,maxDist} = readQuery();
+  if(!q){ log("请输入 query", "warnTxt"); return; }
+
+  const {results, trace} = trie.fuzzyAutocomplete(q, maxDist, limit);
+  renderResults(results);
+  prepareStep(trace);
+
+  // 默认展示第一步（让学生立刻看到 DP 行）
+  if(trace.length>0){
+    showStep(0, q);
+    log(`容错补全：已生成 trace=${trace.length}（可逐步观察 DP 行与剪枝）`, "activeTxt");
+  }else{
+    dpBox.innerHTML = `<div class="dpRow"><span class="muted">无 trace（树为空或无分支）。</span></div>`;
+  }
+};
+
+el("btnStep").onclick = ()=>{
+  if(!step.trace || step.trace.length===0){
+    log("请先点击一次“容错补全”，生成 trace 后再逐步。", "warnTxt");
+    return;
+  }
+  log("逐步模式已就绪：点击“下一步”或“自动播放”。", "activeTxt");
+};
+
+el("btnNext").onclick = ()=>{
+  const {q}=readQuery();
+  if(step.idx>=step.trace.length){ log("已到末尾。", "muted"); return; }
+  showStep(step.idx, q);
+  step.idx++;
+};
+
+el("btnAuto").onclick = ()=>{
+  const {q,speed}=readQuery();
+  if(step.timer) return;
+  step.timer=setInterval(()=>{
+    if(step.idx>=step.trace.length){
+      stopStep();
+      log("自动播放结束。", "muted");
+      return;
+    }
+    showStep(step.idx, q);
+    step.idx++;
+  }, Math.max(50, speed*1000));
+};
+
+el("btnStop").onclick = ()=>{
+  stopStep();
+  log("已停止逐步播放。", "muted");
+};
+
+/* 绑定 slider 显示值 */
+el("maxDistVal").textContent = el("maxDistInput").value;
+el("speedVal").textContent = el("speedInput").value;
+el("wFreqVal").textContent = el("wFreq").value;
+el("wHeatVal").textContent = el("wHeat").value;
+el("wDistVal").textContent = el("wDist").value;
+el("bonusExactVal").textContent = el("bonusExact").value;
+
+el("maxDistInput").addEventListener("input",()=>el("maxDistVal").textContent=el("maxDistInput").value);
+el("speedInput").addEventListener("input",()=>el("speedVal").textContent=el("speedInput").value);
+["wFreq","wHeat","wDist","bonusExact"].forEach(id=>{
+  el(id).addEventListener("input",()=>el(id+"Val").textContent=el(id).value);
+});
+
+/* 初始化 */
+updateBuildInfo();
+renderTable();
+renderTrieSvg();
+</script>
+</body>
+</html>

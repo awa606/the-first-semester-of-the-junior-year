@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>推荐系统：三重布隆过滤器实验室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .log-entry { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .filter-status { transition: all 0.3s ease; }
+        .pass { border-left: 4px solid #10b981; background: #f0fdf4; }
+        .fail { border-left: 4px solid #ef4444; background: #fef2f2; }
+    </style>
+</head>
+<body class="bg-slate-100 p-6 font-sans">
+    <div class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-8 bg-white p-6 rounded-2xl shadow-sm">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800">推荐系统：三重过滤卫士</h1>
+                <p class="text-slate-500 text-sm">基于布隆过滤器（Bloom Filter）的去重与合规检测</p>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="runSimulation()" id="startBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-full font-bold transition">开始推荐模拟</button>
+                <button onclick="resetAll()" class="border border-slate-300 px-6 py-2 rounded-full text-slate-600 hover:bg-slate-50 transition">重置</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 左侧：过滤器状态看板 -->
+            <div class="space-y-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-slate-700 mb-4 text-sm flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full"></span> 1. 视频去重库 (Watched)
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-2">已记录: <span id="count-watched" class="font-mono font-bold text-blue-600">0</span> 条</p>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div id="bar-watched" class="bg-blue-500 h-full w-0 transition-all duration-500"></div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-slate-700 mb-4 text-sm flex items-center gap-2">
+                        <span class="w-2 h-2 bg-red-500 rounded-full"></span> 2. 作者黑名单 (Blacklist)
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-2">已封禁: <span id="count-authors" class="font-mono font-bold text-red-600">0</span> 名</p>
+                    <div class="flex flex-wrap gap-2" id="list-authors">
+                        <!-- 黑名单展示 -->
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-slate-700 mb-4 text-sm flex items-center gap-2">
+                        <span class="w-2 h-2 bg-orange-500 rounded-full"></span> 3. 敏感词库 (Sensitive)
+                    </h3>
+                    <div class="flex flex-wrap gap-2" id="list-words">
+                        <!-- 敏感词展示 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：实时视频流日志 -->
+            <div class="lg:col-span-2 bg-slate-900 rounded-2xl p-6 shadow-xl h-[600px] flex flex-col">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-2">
+                    <h3 class="text-slate-400 font-mono text-sm uppercase">推荐处理日志 (Processing Log)</h3>
+                    <div class="text-[10px] text-slate-500">状态：<span id="system-status" class="text-emerald-400">运行中</span></div>
+                </div>
+                <div id="log-container" class="flex-1 overflow-y-auto space-y-2 pr-2 font-mono text-xs">
+                    <!-- 动态日志内容 -->
+                    <div class="text-slate-600 italic">等待模拟指令...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+// --- 1. 布隆过滤器基础类 ---
+class BloomFilter {
+    constructor(size = 1000, hashCount = 4) {
+        this.size = size;
+        this.hashCount = hashCount;
+        this.bitArray = new Array(size).fill(0);
+        this.entryCount = 0;
+    }
+    _getHashes(item) {
+        let hashes = [];
+        for (let i = 0; i < this.hashCount; i++) {
+            let hash = 0;
+            const seed = item + i;
+            for (let j = 0; j < seed.length; j++) {
+                hash = (hash * 31 + seed.charCodeAt(j)) % this.size;
+            }
+            hashes.push(hash);
+        }
+        return hashes;
+    }
+    add(item) {
+        this._getHashes(item).forEach(idx => this.bitArray[idx] = 1);
+        this.entryCount++;
+    }
+    contains(item) {
+        return this._getHashes(item).every(idx => this.bitArray[idx] === 1);
+    }
+}
+
+// --- 2. 核心：视频推荐过滤器类 ---
+class VideoRecommendationFilter {
+    constructor() {
+        this.watchedFilter = new BloomFilter(2000, 5);
+        this.authorFilter = new BloomFilter(500, 4);
+        this.wordFilter = new BloomFilter(500, 4);
+    }
+
+    // 初始化敏感词
+    initSensitiveWords(words) {
+        words.forEach(w => this.wordFilter.add(w));
+    }
+
+    // 动态添加过滤条件
+    addWatched(vid) { this.watchedFilter.add(vid); }
+    addBlacklist(author) { this.authorFilter.add(author); }
+
+    // 多维度过滤核心逻辑
+    filterVideo(video) {
+        // 维度1: 去重检测
+        if (this.watchedFilter.contains(video.id)) {
+            return { pass: false, reason: "重复推荐 (Watched)" };
+        }
+        // 维度2: 作者黑名单
+        if (this.authorFilter.contains(video.author)) {
+            return { pass: false, reason: "屏蔽作者 (Blacklisted Author)" };
+        }
+        // 维度3: 文本敏感检测 (标题和标签)
+        const textToCheck = video.title + " " + video.tags.join(" ");
+        const words = textToCheck.split(/[\s,，。！!]+/);
+        for (let w of words) {
+            if (w && this.wordFilter.contains(w)) {
+                return { pass: false, reason: `内容不合规 (敏感词: ${w})` };
+            }
+        }
+
+        // 通过后标记为已推荐
+        this.addWatched(video.id);
+        return { pass: true, reason: "Passed" };
+    }
+}
+
+// --- 3. 模拟数据与主逻辑 ---
+const filterSystem = new VideoRecommendationFilter();
+const mockVideos = [
+    {id: "V1", author: "小王", title: "今天天气不错", tags: ["生活"]},
+    {id: "V2", author: "营销号A", title: "瓜子二手车 优惠多多", tags: ["广告"]},
+    {id: "V3", author: "陌陌官方", title: "快来扩列", tags: ["社交"]},
+    {id: "V1", author: "小王", title: "重复内容", tags: ["生活"]}, // 重复ID
+    {id: "V4", author: "博彩推广", title: "今日开奖信息", tags: ["游戏"]},
+    {id: "V5", author: "张三", title: "算法学习之路", tags: ["科技", "教育"]},
+    {id: "V6", author: "张三", title: "如何学习Python", tags: ["编程"]},
+    {id: "V7", author: "黑名单君", title: "不良内容测试", tags: ["杂谈"]}
+];
+
+const sensitiveWords = ["瓜子二手车", "陌陌", "博彩", "开奖", "优惠"];
+const blackAuthors = ["营销号A", "黑名单君"];
+
+// 初始化
+filterSystem.initSensitiveWords(sensitiveWords);
+blackAuthors.forEach(a => filterSystem.addBlacklist(a));
+
+function updateStats() {
+    document.getElementById('count-watched').innerText = filterSystem.watchedFilter.entryCount;
+    document.getElementById('bar-watched').style.width = (filterSystem.watchedFilter.entryCount * 5) + '%';
+    
+    document.getElementById('list-authors').innerHTML = blackAuthors.map(a => `<span class="px-2 py-1 bg-red-50 text-red-600 text-[10px] rounded border border-red-100">${a}</span>`).join('');
+    document.getElementById('list-words').innerHTML = sensitiveWords.map(w => `<span class="px-2 py-1 bg-orange-50 text-orange-600 text-[10px] rounded border border-orange-100">${w}</span>`).join('');
+}
+
+async function runSimulation() {
+    const log = document.getElementById('log-container');
+    const startBtn = document.getElementById('startBtn');
+    startBtn.disabled = true;
+    log.innerHTML = '';
+    
+    for (let video of mockVideos) {
+        const result = filterSystem.filterVideo(video);
+        const entry = document.createElement('div');
+        entry.className = `log-entry p-3 rounded-lg mb-2 ${result.pass ? 'pass text-emerald-800' : 'fail text-red-800'}`;
+        
+        entry.innerHTML = `
+            <div class="flex justify-between items-start">
+                <div>
+                    <span class="font-bold">[${video.id}]</span> ${video.title} 
+                    <span class="text-[10px] text-slate-400">@${video.author}</span>
+                </div>
+                <span class="text-[10px] uppercase font-bold">${result.pass ? '✓ OK' : '✗ Blocked'}</span>
+            </div>
+            <div class="text-[10px] mt-1 opacity-70 italic">${result.reason}</div>
+        `;
+        
+        log.prepend(entry);
+        updateStats();
+        await new Promise(r => setTimeout(r, 800)); // 模拟处理耗时
+    }
+    startBtn.disabled = false;
+}
+
+function resetAll() { location.reload(); }
+updateStats();
+</script>
+</body>
+</html>

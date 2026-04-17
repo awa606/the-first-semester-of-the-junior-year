@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>用户兴趣追踪器 - 算法可视化</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .window-item { transition: all 0.5s ease; }
+        .count-up { color: #10b981; font-weight: bold; }
+        .count-down { color: #ef4444; font-weight: bold; }
+    </style>
+</head>
+<body class="bg-slate-50 p-8">
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-8">
+            <h1 class="text-2xl font-bold text-slate-800">16周实战：基于滑动窗口的“短期记忆”模拟</h1>
+            <p class="text-slate-600">观察当新视频进入时，系统如何动态维护用户的兴趣画像。</p>
+        </header>
+
+        <!-- 交互控制区 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- 左侧：滑动窗口 (Deque) -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-semibold mb-4 flex items-center">
+                    <span class="mr-2">📺</span> 最近观看序列 (Window Size: 5)
+                </h2>
+                <div id="window-container" class="flex gap-2 min-h-[100px] items-center border-2 border-dashed border-slate-200 p-4 rounded-lg">
+                    <!-- 视频项目将在这里动态生成 -->
+                </div>
+                <div class="mt-6">
+                    <label class="block text-sm font-medium text-slate-700 mb-2">模拟观看一个视频（选择标签）:</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="watchVideo('科技')" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm transition">科技</button>
+                        <button onclick="watchVideo('AI')" class="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-sm transition">AI</button>
+                        <button onclick="watchVideo('数码')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded text-sm transition">数码</button>
+                        <button onclick="watchVideo('美食')" class="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded text-sm transition">美食</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：哈希表 (Hash Map) -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-semibold mb-4 flex items-center">
+                    <span class="mr-2">📊</span> 实时兴趣分布 (Hash Map)
+                </h2>
+                <div id="hashmap-container" class="space-y-3">
+                    <!-- 计数器将在这里显示 -->
+                    <p class="text-slate-400 text-sm">暂无数据，请开始观看视频...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 教学说明 -->
+        <div class="mt-8 p-4 bg-blue-50 rounded-lg border border-blue-100">
+            <h3 class="font-bold text-blue-800 mb-2">💡 专家点评 (Algorithm Review):</h3>
+            <ul class="text-sm text-blue-700 list-disc ml-5 space-y-1">
+                <li><b>进（Right++）</b>：新标签进入窗口，哈希表对应计数 <code>+1</code>。</li>
+                <li><b>出（Left++）</b>：窗口满时，最左侧视频移出，哈希表对应计数 <code>-1</code>。</li>
+                <li><b>效率</b>：无论视频序列多长，更新兴趣画像的时间复杂度始终保持在 \(O(1)\)。</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const WINDOW_SIZE = 5;
+        let deque = []; // 存储视频标签
+        let hashMap = {}; // 存储标签计数
+
+        function watchVideo(tag) {
+            let removedTag = null;
+            
+            // 1. 如果窗口已满，执行“弹出”逻辑
+            if (deque.length === WINDOW_SIZE) {
+                removedTag = deque.shift(); // 移除队列头部
+                hashMap[removedTag] = (hashMap[removedTag] || 1) - 1;
+                if (hashMap[removedTag] <= 0) delete hashMap[removedTag];
+            }
+
+            // 2. 执行“推入”逻辑
+            deque.push(tag);
+            hashMap[tag] = (hashMap[tag] || 0) + 1;
+
+            render(tag, removedTag);
+        }
+
+        function render(newTag, removedTag) {
+            // 渲染窗口
+            const windowEl = document.getElementById('window-container');
+            windowEl.innerHTML = deque.map((t, i) => `
+                <div class="window-item bg-slate-100 border border-slate-300 px-3 py-6 rounded shadow-sm text-center min-w-[60px] animate-pulse">
+                    <span class="text-xs text-slate-400 block mb-1">ID:${i}</span>
+                    <span class="font-bold text-slate-700">${t}</span>
+                </div>
+            `).join('');
+
+            // 渲染哈希表
+            const hashEl = document.getElementById('hashmap-container');
+            const allTags = ['科技', 'AI', '数码', '美食'];
+            hashEl.innerHTML = allTags.map(t => {
+                const count = hashMap[t] || 0;
+                const isNew = t === newTag;
+                const isRemoved = t === removedTag;
+                return `
+                    <div class="flex justify-between items-center p-2 bg-slate-50 rounded">
+                        <span class="font-medium">${t}</span>
+                        <div class="flex items-center">
+                            <span class="text-lg font-mono ${isNew ? 'count-up' : (isRemoved ? 'count-down' : '')}">${count}</span>
+                            <span class="ml-2 text-xs text-slate-400">次</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
