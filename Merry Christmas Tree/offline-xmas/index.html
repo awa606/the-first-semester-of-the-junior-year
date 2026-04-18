@@ -91,6 +91,7 @@
     // MediaPipe (offline)
     import * as vision from "./vendor/mediapipe/vision_bundle.js";
     const { FilesetResolver, HandLandmarker } = vision;
+    const MP_WASM_BASE = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 
     let handLandmarker = null;   // ✅ 必须：先声明，否则 handsTick 读它就会炸
 
@@ -681,7 +682,12 @@
       // 切换模式时生成一次目标（重要：避免 SCATTER “抖动闪烁”）
       if (nextMode === "TREE") buildTargets_TREE();
       if (nextMode === "SCATTER") buildTargets_SCATTER();
-      // if (nextMode === "FOCUS") buildTargets_FOCUS();
+      if (nextMode === "FOCUS") {
+        if (!STATE.focus.targetPhotoId && photoItems.length) {
+          STATE.focus.targetPhotoId = photoItems[0].id;
+        }
+        buildTargets_FOCUS();
+      }
     }
 
       onClick("btnTree", () => {
@@ -852,11 +858,11 @@
 
     async function initHands(){
       // 这里必须指向本地 wasm 文件夹
-      const filesetResolver = await FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm");
+      const filesetResolver = await FilesetResolver.forVisionTasks(MP_WASM_BASE);
       handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
         baseOptions: {
           // 本地 task 文件
-          modelAssetPath: "./vendor/mediapipe/wasm/hand_landmarker.task",
+          modelAssetPath: `${MP_WASM_BASE}/hand_landmarker.task`,
           delegate: "GPU"
         },
         runningMode: "VIDEO",
@@ -960,23 +966,23 @@
       if (now < (STATE.gestureLockUntil ?? 0)) return;
 
       // 连续多帧确认
-      if (!wanted) {
+      if (!gestureMode) {
         STATE.gestureVote.last = null;
         STATE.gestureVote.count = 0;
         return;
       }
 
-      if (STATE.gestureVote.last === wanted) STATE.gestureVote.count++;
+      if (STATE.gestureVote.last === gestureMode) STATE.gestureVote.count++;
       else {
-        STATE.gestureVote.last = wanted;
+        STATE.gestureVote.last = gestureMode;
         STATE.gestureVote.count = 1;
       }
 
       const CONFIRM_FRAMES = 3;   // ✅ 更灵敏
       const LOCK_MS = 260;        // ✅ 更跟手
 
-      if (STATE.gestureVote.count >= CONFIRM_FRAMES && STATE.mode !== wanted) {
-        setMode(wanted);
+      if (STATE.gestureVote.count >= CONFIRM_FRAMES && STATE.mode !== gestureMode) {
+        setMode(gestureMode);
         STATE.gestureLockUntil = now + LOCK_MS;
         STATE.gestureVote.last = null;
         STATE.gestureVote.count = 0;
@@ -1077,7 +1083,7 @@
       const t = performance.now() * 0.001;
 
       for (let i=0;i<bodies.length;i++){
-        // const b = bodies[i];
+        const b = bodies[i];
         const p = b.pos;
 
         posArr[i*3+0] = p.x;
@@ -1146,12 +1152,12 @@
           target = new THREE.Vector3().copy(b.targetPos).add(push);
         }
 
-        b.pos.lerp(b.targetPos, lerpPos);
+        b.pos.lerp(target, lerpPos);
 
         //  结束抖动：足够接近就直接贴到目标点
         const EPS_POS2 = 1e-5; // 可调：越大越快“稳定”
-        if (b.pos.distanceToSquared(b.targetPos) < EPS_POS2) {
-          b.pos.copy(b.targetPos);
+        if (b.pos.distanceToSquared(target) < EPS_POS2) {
+          b.pos.copy(target);
         }
 
         //  旋转也可以吸附（TREE/SCATTER都能用，尤其TREE）
